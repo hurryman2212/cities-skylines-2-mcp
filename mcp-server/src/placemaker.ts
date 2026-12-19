@@ -4,6 +4,7 @@ import type { Extension } from "./extensions.js";
 import { registerPlacemakerDesign } from "./placemaker-design.js";
 import { registerPlacemakerMaterials } from "./placemaker-materials.js";
 import { registerPlacemakerOptions, parkStats } from "./placemaker-options.js";
+import { registerPlacemakerPalettes } from "./placemaker-palettes.js";
 
 const coord = z.number().finite().min(-7168).max(7168);
 const polygon = z.array(z.object({ x: coord, z: coord })).min(3).max(64)
@@ -169,6 +170,7 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
   tools.push(...registerPlacemakerDesign(server, bridgeJson, json, error));
   tools.push(...registerPlacemakerMaterials(server, bridgeJson, json, error));
   tools.push(...registerPlacemakerOptions(server, bridgeJson, json, error));
+  tools.push(...registerPlacemakerPalettes(server, bridgeJson, json, error));
 
   // The C# gate is authoritative. Keep discovery in sync even when a city is
   // loaded or the game restarts during a long-lived MCP session.
