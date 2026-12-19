@@ -155,7 +155,6 @@ namespace CS2MCP
             string problem = input.Parse(request);
             if (problem != null) return BridgeResponse.Error(400, problem);
 
-            object tool = PlacemakerTool(mod);
             object recipe;
             if (input.Recipe != null)
             {
@@ -177,11 +176,8 @@ namespace CS2MCP
             if (request.Query.ContainsKey("seed")) PmProjectApi.Set(root, "Seed", input.Seed);
             if (input.Preset != null)
             {
-                object generator = PmProjectApi.Generator(mod, PmProjectApi.Text(root, "Layer"));
-                if (generator == null || !PmProjectApi.Items(generator, "Presets").Any(p => PmProjectApi.Text(p, "Id") == input.Preset))
-                    return BridgeResponse.Error(400, "unknown preset for this generator");
-                PmProjectApi.Call(PmProjectApi.Read(tool, "Editor"), "ApplyPreset", recipe, "0", input.Preset);
-                PmProjectApi.Set(recipe, "Style", input.Preset);
+                problem = PmApplyDesignPreset(mod, recipe, "0", input.Preset);
+                if (problem != null) return BridgeResponse.Error(400, problem);
             }
             problem = PmProjectSettings(mod, recipe, input.Settings, out var applied);
             if (problem != null) return BridgeResponse.Error(400, problem);

@@ -87,8 +87,11 @@ namespace CS2MCP
                 object step = PmProjectApi.Call(paths, "Resolve", recipe, path);
                 if (edit["enabled"] != null && (bool)PmProjectApi.Read(step, "Enabled") != (bool)edit["enabled"])
                     PmProjectApi.Call(editor, "SetEnabled", recipe, path, (bool)edit["enabled"]);
-                if (edit["preset"] != null && !(bool)PmProjectApi.Call(editor, "ApplyPreset", recipe, path, (string)edit["preset"]))
-                    return $"unable to apply preset to '{path}'";
+                if (edit["preset"] != null)
+                {
+                    string presetError = PmApplyDesignPreset(mod, recipe, path, (string)edit["preset"]);
+                    if (presetError != null) return presetError;
+                }
                 string problem = PmProjectSettings(mod, recipe, edit["settings"]?.ToString(Formatting.None), out _, path);
                 if (problem != null) return problem;
             }
