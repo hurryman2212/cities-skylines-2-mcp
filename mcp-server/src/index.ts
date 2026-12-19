@@ -117,13 +117,13 @@ server.registerTool(
     description:
       "Check that Cities: Skylines II is running with the CS2MCP bridge mod loaded. " +
       "Returns mod version, current game mode (MainMenu / Game / Editor) and whether a save is loading. " +
-      "Includes placemaker availability. Use this to refresh optional tools after a city loads.",
+      "Includes placemaker, platter and platterLots availability. Use this to refresh optional tools after a city loads.",
     inputSchema: {},
   },
   async () => {
     try {
       const status = await ping();
-      return jsonResult({ ...status, placemaker: await refreshPlacemaker(status.ready && status.gameMode === "Game") });
+      return jsonResult({ ...status, ...await refreshPlacemaker(status.ready && status.gameMode === "Game") });
     } catch (err) {
       return errorResult(err);
     }

@@ -105,8 +105,9 @@ namespace CS2MCP
         private static IEnumerable<object> PmMarkerKinds(Assembly mod, object generator) =>
             ((IEnumerable)PmProjectApi.Call(PmProjectApi.TypeOf(mod, "Core.Tool.MarkerKinds"), "For", generator)).Cast<object>();
 
-        private static BridgeResponse PmProjectTypes(BridgeRequest request, Assembly mod)
+        private BridgeResponse PmProjectTypes(BridgeRequest request, Assembly mod)
         {
+            bool platter = CanUsePlatter(mod);
             request.Query.TryGetValue("type", out string id);
             request.Query.TryGetValue("query", out string query);
             Type registry = PmProjectApi.TypeOf(mod, "Core.GeneratorRegistry");
@@ -114,13 +115,15 @@ namespace CS2MCP
             foreach (object gen in PmProjectApi.Items(registry, "All"))
             {
                 string key = PmProjectApi.Text(gen, "Id");
+                if (!platter && key == "platter") continue;
                 string label = PmProjectApi.Text(gen, "NameKey");
                 if (id != null && id != key) continue;
                 if (!string.IsNullOrEmpty(query) && key.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0
                     && label.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 string kind = PmProjectApi.Text(gen, "Kind");
                 bool hidden = (bool)PmProjectApi.Call(registry, "IsHidden", gen);
-                var controls = id == null ? null : PmProjectApi.Items(gen, "Controls").Select(c => new
+                var controls = id == null ? null : PmProjectApi.Items(gen, "Controls")
+                    .Where(c => platter || !PlatterControl(PmProjectApi.Text(c, "Id"))).Select(c => new
                 {
                     id = PmProjectApi.Text(c, "Id"), kind = PmProjectApi.Text(c, "Kind"),
                     labelKey = PmProjectApi.Text(c, "LabelKey"), @default = PmProjectApi.Read(c, "Default"),
@@ -155,6 +158,8 @@ namespace CS2MCP
             var input = new PmProjectInput();
             string problem = input.Parse(request);
             if (problem != null) return BridgeResponse.Error(400, problem);
+            if ((input.Recipe == "platter" || input.Type == "platter") && !CanUsePlatter(mod))
+                return BridgeResponse.Error(409, PlatterRequired);
 
             object recipe;
             if (input.Recipe != null)
@@ -399,6 +404,8 @@ namespace CS2MCP
             object editor = PmProjectApi.Read(PlacemakerTool(mod), "Editor");
             foreach (var setting in settings.Properties())
             {
+                if (PlatterControl(setting.Name) && !CanUsePlatter(mod))
+                    return PlatterRequired;
                 object control = PmProjectApi.Items(gen, "Controls").FirstOrDefault(c => PmProjectApi.Text(c, "Id") == setting.Name);
                 if (control == null) return $"unknown control '{setting.Name}'";
                 string kind = PmProjectApi.Text(control, "Kind");
@@ -478,6 +485,8 @@ namespace CS2MCP
                 return BridgeResponse.Error(409, "another tool is busy. Check Placemaker job status");
             object root = PmProjectApi.Read(recipe, "Root");
             string type = PmProjectApi.Text(root, "Layer");
+            bool usesPlatter = PmNeedsPlatter(root);
+            if (usesPlatter && !CanUsePlatter(mod)) return BridgeResponse.Error(409, PlatterRequired);
             bool intersection = type == "intersection" || type == "intersectionProbe";
             if (intersection && replaceGroup > 0)
                 return BridgeResponse.Error(409, "intersection edits require fresh picks. Inspect the current roads first");

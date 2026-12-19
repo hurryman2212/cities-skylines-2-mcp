@@ -13,7 +13,7 @@ namespace CS2MCP
     {
         // Mono keeps assemblies after mod disposal. Resolve the active instance
         // on every request, including mutations from a stale MCP tool list.
-        private Assembly ActivePlacemaker()
+        private IMod ActiveMod(string fullName)
         {
             ModManager mods = GameManager.instance.modManager;
             if (mods == null || !mods.isInitialized || !World.IsCreated) return null;
@@ -22,24 +22,25 @@ namespace CS2MCP
                 if (mod.state != ModManager.ModInfo.State.Loaded || !mod.isLoaded || !mod.isValid)
                     continue;
                 foreach (IMod instance in mod.instances)
-                {
-                    Type type = instance?.GetType();
-                    if (type?.FullName != "Placemaker.Mod") continue;
-                    Assembly assembly = type.Assembly;
-                    Type tool = assembly.GetType("Placemaker.Game.Tool.PlacemakerToolSystem");
-                    if (!PlacemakerReady(assembly) || tool == null || World.GetExistingSystemManaged(tool) == null)
-                        return null;
-                    Type services = assembly.GetType("Placemaker.Game.Services");
-                    foreach (string name in new[] { "Build", "Groups", "Assets" })
-                    {
-                        object service = services.GetField(name).GetValue(null);
-                        if (service == null || World.GetExistingSystemManaged(service.GetType()) != service)
-                            return null;
-                    }
-                    return assembly;
-                }
+                    if (instance?.GetType().FullName == fullName) return instance;
             }
             return null;
+        }
+
+        private Assembly ActivePlacemaker()
+        {
+            Assembly assembly = ActiveMod("Placemaker.Mod")?.GetType().Assembly;
+            Type tool = assembly?.GetType("Placemaker.Game.Tool.PlacemakerToolSystem");
+            if (!PlacemakerReady(assembly) || tool == null || World.GetExistingSystemManaged(tool) == null)
+                return null;
+            Type services = assembly.GetType("Placemaker.Game.Services");
+            foreach (string name in new[] { "Build", "Groups", "Assets" })
+            {
+                object service = services.GetField(name).GetValue(null);
+                if (service == null || World.GetExistingSystemManaged(service.GetType()) != service)
+                    return null;
+            }
+            return assembly;
         }
 
         internal static bool PlacemakerReady(Assembly mod)
@@ -91,9 +92,18 @@ namespace CS2MCP
             bool status = request.Path == "/placemaker/status";
             try
             {
-                Assembly mod = TryGetCity(out _, out _) ? ActivePlacemaker() : null;
+                bool inCity = TryGetCity(out _, out _);
+                Assembly mod = inCity ? ActivePlacemaker() : null;
                 if (status)
-                    return BridgeResponse.Json(new { active = mod != null, version = mod?.GetName().Version?.ToString() });
+                {
+                    Assembly platter = inCity ? ActivePlatter() : null;
+                    return BridgeResponse.Json(new
+                    {
+                        active = mod != null, version = mod?.GetName().Version?.ToString(),
+                        platter = platter != null, platterVersion = platter?.GetName().Version?.ToString(),
+                        platterLots = PlatterLotsReady(mod, platter),
+                    });
+                }
                 if (mod == null)
                     return BridgeResponse.Error(409, "Placemaker is inactive or not ready in this city");
                 string problem = PmReadPayload(request);

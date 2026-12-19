@@ -27,12 +27,15 @@ namespace CS2MCP
             if (store == null) return BridgeResponse.Error(409, "Placemaker recipes are loading");
             var entries = (IEnumerable)store.GetType().GetProperty("Entries").GetValue(store);
             var recipes = new List<object>();
+            bool platter = CanUsePlatter(mod);
             request.Query.TryGetValue("recipe", out string id);
             foreach (object entry in entries)
             {
                 object recipe = entry.GetType().GetField("Recipe").GetValue(entry);
                 Type type = recipe.GetType();
                 string key = (string)type.GetField("Id").GetValue(recipe);
+                object root = type.GetField("Root").GetValue(recipe);
+                if (!platter && PmNeedsPlatter(root)) continue;
                 if (id != null)
                 {
                     if (key != id) continue;
@@ -41,7 +44,6 @@ namespace CS2MCP
                         .Invoke(null, new[] { recipe, null, null });
                     return BridgeResponse.Json(JObject.Parse(json.ToString()));
                 }
-                object root = type.GetField("Root").GetValue(recipe);
                 recipes.Add(new
                 {
                     id = key,

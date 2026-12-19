@@ -177,6 +177,8 @@ namespace CS2MCP
 
         private BridgeResponse PmDesignRead(BridgeRequest request, Assembly mod, bool preset, string type, string id)
         {
+            bool platter = CanUsePlatter(mod);
+            if (type == "platter" && !platter) return BridgeResponse.Error(409, PlatterRequired);
             if (preset && string.IsNullOrEmpty(type)) return BridgeResponse.Error(400, "presets need a generator type");
             if (request.Query.Keys.Any(k => k != "action" && k != "kind" && k != "type" && k != "id"))
                 return BridgeResponse.Error(400, "unexpected design query option");
@@ -189,6 +191,7 @@ namespace CS2MCP
                 foreach (object view in (IEnumerable)PmProjectApi.Call(presets, "ViewsFor", gen))
                 {
                     string key = PmProjectApi.Text(view, "Id");
+                    if (!platter && PmNeedsPlatter(PmProjectApi.Call(presets, "Resolve", type, key))) continue;
                     if (id == null)
                     {
                         items.Add(new { type, id = key, name = PmProjectApi.Read(view, "Name"),
@@ -210,6 +213,7 @@ namespace CS2MCP
                 {
                     object recipe = PmProjectApi.Read(entry, "Recipe");
                     object step = PmProjectApi.Read(recipe, "Root");
+                    if (!platter && PmNeedsPlatter(step)) continue;
                     string layer = PmProjectApi.Text(step, "Layer");
                     if (type != null && type != layer) continue;
                     string key = PmProjectApi.Text(recipe, "Id");
@@ -448,6 +452,8 @@ namespace CS2MCP
 
             object root = PmProjectApi.Read(recipe, "Root");
             string type = PmProjectApi.Text(root, "Layer");
+            if (PmNeedsPlatter(root) && !CanUsePlatter(mod))
+                return BridgeResponse.Error(409, PlatterRequired);
             object savedStep = preset ? PmProjectApi.Call(store, "Capture", root) : root;
             JObject data = PmDesignData(mod, savedStep);
             int count = 0;
