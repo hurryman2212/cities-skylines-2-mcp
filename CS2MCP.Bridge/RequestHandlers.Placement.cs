@@ -139,23 +139,14 @@ namespace CS2MCP
             {
                 return BridgeResponse.Error(400, "provide ?side=left|right (as seen driving from the segment's start to its end)");
             }
-            float t = request.TryGetFloat("t", out float rawT) ? math.clamp(rawT, 0f, 1f) : 0.5f;
-            request.TryGetFloat("gap", out float gap);
+            float t = 0.5f, gap = 0f;
+            if ((request.Query.ContainsKey("t") && (!request.TryGetFloat("t", out t) || !math.isfinite(t)))
+                || (request.Query.ContainsKey("gap") && (!request.TryGetFloat("gap", out gap) || !math.isfinite(gap))))
+                return BridgeResponse.Error(400, "t and gap must be finite");
+            t = math.clamp(t, 0f, 1f);
             if (!TryFindPrefabByName(BuildingPrefabQuery, prefabName, out Entity prefabEntity, out PrefabBase prefab))
             {
                 return BridgeResponse.Error(404, $"unknown building prefab '{prefabName}'");
-            }
-            if (IsLocked(prefabEntity) && !IsForced(request))
-            {
-                return BridgeResponse.Error(409, $"prefab '{prefab.name}' is locked (milestone not reached); pass force=true to place anyway");
-            }
-            if (EntityManager.HasComponent<PlaceableObjectData>(prefabEntity)
-                && (EntityManager.GetComponentData<PlaceableObjectData>(prefabEntity).m_Flags & Game.Objects.PlacementFlags.Shoreline) != 0)
-            {
-                // A shoreline building placed beside a road ends up partly in the water (flooded and destroyed)
-                // or away from it (no water intake). It has to be snapped to the shore.
-                return BridgeResponse.Error(409,
-                    $"'{prefab.name}' must stand on the water's edge: use cs2_place_shoreline (its response says how to give it road/pipe access)");
             }
             float lotDepth = EntityManager.HasComponent<BuildingData>(prefabEntity)
                 ? EntityManager.GetComponentData<BuildingData>(prefabEntity).m_LotSize.y * 8f
@@ -173,24 +164,16 @@ namespace CS2MCP
             float distance = roadWidth * 0.5f + lotDepth * 0.5f + math.max(0f, gap);
             float3 position = point;
             position.xz += normal * distance;
+            if (!math.all(math.isfinite(position.xz)) || math.any(math.abs(position.xz) > kWorldHalfSize))
+                return BridgeResponse.Error(400, "roadside position is outside the map");
             TerrainHeightData terrain = World.GetOrCreateSystemManaged<TerrainSystem>().GetHeightData();
             position.y = TerrainUtils.SampleHeight(ref terrain, position);
             float2 facing = -normal;
             quaternion rotation = ToolUtils.CalculateRotation(facing);
             float rotationDegrees = math.degrees(math.atan2(facing.x, facing.y));
 
-            if (request.TryGetBool("dryRun", out bool dryRun) && dryRun)
-            {
-                return BridgeResponse.Json(new
-                {
-                    dryRun = true,
-                    prefab = prefab.name,
-                    position = new { x = position.x, y = position.y, z = position.z },
-                    rotationDegrees,
-                    lotDepth,
-                    roadWidth,
-                });
-            }
+            error = CheckBuildingPlacement(request, prefabEntity, prefab, position, rotation, rotationDegrees, roadWidth);
+            if (error != null) return error;
             if (TransitToolsBusy(out error))
             {
                 return error;

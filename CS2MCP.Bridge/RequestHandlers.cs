@@ -87,6 +87,10 @@ namespace CS2MCP
                     return HandleSetServiceBudget(request);
                 case "/prefabs":
                     return GetPrefabs(request);
+                case "/build/place/preview":
+                    // An older bridge must fail closed, not ignore dryRun and build.
+                    request.Query["dryRun"] = "true";
+                    return PlaceBuilding(request);
                 case "/build/place":
                     return PlaceBuilding(request);
                 case "/build/prop":

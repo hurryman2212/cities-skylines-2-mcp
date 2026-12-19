@@ -498,21 +498,24 @@ server.registerTool(
       "-7000 to +7000 on each axis, use cs2_list_buildings to see coordinates of existing buildings for " +
       "reference). Height is sampled from the terrain automatically. The game validates the placement " +
       "(collisions, terrain, water) and the call fails with an explanation if blocked. Costs city money " +
-      "like a normal player action. Verify the result with cs2_screenshot or cs2_list_buildings.",
+      "like a normal player action. Growables require matching zoning across the lot and front road access. " +
+      "Set dryRun to check zoning without building. Native collision and cost checks happen only on submission.",
     inputSchema: {
       prefab: z.string().describe("Exact prefab name from cs2_find_prefabs"),
       x: z.number().describe("World X coordinate (meters)"),
       z: z.number().describe("World Z coordinate (meters)"),
       rotation: z.number().optional().describe("Rotation around Y axis in degrees (default 0)"),
+      dryRun: z.boolean().optional().describe("Preview the lot cells and front road access without placing the building"),
       force: z.boolean().optional().describe("Place even if the prefab is milestone-locked"),
     },
   },
-  async ({ prefab, x, z, rotation, force }) => {
+  async ({ prefab, x, z, rotation, dryRun, force }) => {
     const params = new URLSearchParams({ prefab, x: String(x), z: String(z) });
     if (rotation !== undefined) params.set("rotation", String(rotation));
     if (force) params.set("force", "true");
     try {
-      return jsonResult(await bridgeJson(`/build/place?${bridgeQueryString(params)}`, 15_000));
+      const path = dryRun ? "/build/place/preview" : "/build/place";
+      return jsonResult(await bridgeJson(`${path}?${bridgeQueryString(params)}`, 15_000));
     } catch (err) {
       return errorResult(err);
     }
@@ -1772,7 +1775,7 @@ server.registerTool(
       side: z.enum(["left", "right"]).describe("Side of the road, as seen from the segment's start"),
       t: z.number().min(0).max(1).optional().describe("Position along the segment (default 0.5)"),
       gap: z.number().min(0).max(50).optional().describe("Extra distance from the road edge in meters (default 0)"),
-      dryRun: z.boolean().optional().describe("Only compute the position and rotation"),
+      dryRun: z.boolean().optional().describe("Check position, rotation, lot zoning and front road access without placing"),
       force: z.boolean().optional().describe("Place even if the prefab is milestone-locked"),
     },
   },

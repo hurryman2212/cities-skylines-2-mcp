@@ -101,6 +101,17 @@ test("cell details include pagination and can request overlapping records", asyn
   assert.equal(requests.length, 1);
 });
 
+test("placement previews never send a real placement to a legacy bridge", async t => {
+  const { client, requests } = await openBridge(t, () => [404, { error: "unsupported preview" }]);
+  const args = { prefab: "JP_ResidentialLow01_L1_2x2", x: -1212, z: -3804, rotation: 180, dryRun: true };
+  const response = await client.callTool({ name: "cs2_place_building", arguments: args });
+  assert.equal(response.isError, true);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url.pathname, "/build/place/preview");
+  assert.equal(requests[0].url.searchParams.get("rotation"), "180");
+  assert.equal(requests[0].method, "POST");
+});
+
 test("save completion, busy queue and IO failures do not trigger duplicate saves", async t => {
   const responses = [
     [200, { saved: true, saving: false, name: "Test City" }],
@@ -119,6 +130,22 @@ test("save completion, busy queue and IO failures do not trigger duplicate saves
     assert.equal(url.searchParams.get("name"), "Test City");
     assert.equal(method, "POST");
   }
+});
+
+test("roadside previews forward orientation and preserve a zone rejection reason", async t => {
+  const { client, requests } = await openBridge(t, () => [200, {
+    dryRun: true, valid: false, reasons: ["no front road"], zoning: { required: true, frontRoadside: false },
+  }]);
+  const response = await client.callTool({ name: "cs2_place_roadside", arguments: {
+    prefab: "JP_ResidentialLow01_L1_2x2", road: { index: 100, version: 1 }, side: "left", t: 0.55, dryRun: true,
+  } });
+  const preview = JSON.parse(response.content[0].text);
+  assert.ok(!response.isError && !preview.valid && !preview.zoning.frontRoadside);
+  const params = requests[0].url.searchParams;
+  assert.equal(params.get("dryRun"), "true");
+  assert.equal(params.get("road"), "100:1");
+  assert.equal(params.get("side"), "left");
+  assert.equal(params.get("t"), "0.55");
 });
 
 test("zoning tools validate and forward rectangle, square and overwrite options", async (t) => {

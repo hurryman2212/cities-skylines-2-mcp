@@ -287,25 +287,26 @@ namespace CS2MCP
             {
                 return BridgeResponse.Error(400, "provide ?prefab=<name from /prefabs>");
             }
-            if (!request.TryGetFloat("x", out float x) || !request.TryGetFloat("z", out float z))
+            if (!request.TryGetFloat("x", out float x) || !request.TryGetFloat("z", out float z)
+                || !math.isfinite(x) || !math.isfinite(z) || math.abs(x) > kWorldHalfSize || math.abs(z) > kWorldHalfSize)
             {
-                return BridgeResponse.Error(400, "provide ?x=<float>&z=<float> world coordinates");
+                return BridgeResponse.Error(400, "provide finite x,z coordinates within the map");
             }
-            request.TryGetFloat("rotation", out float rotationDegrees);
+            float rotationDegrees = 0f;
+            if (request.Query.ContainsKey("rotation")
+                && (!request.TryGetFloat("rotation", out rotationDegrees) || !math.isfinite(rotationDegrees)))
+                return BridgeResponse.Error(400, "rotation must be finite");
 
             if (!TryFindPrefabByName(BuildingPrefabQuery, prefabName, out Entity prefabEntity, out PrefabBase prefab)
                 && !TryFindPrefabByName(TreePrefabQuery, prefabName, out prefabEntity, out prefab))
             {
                 return BridgeResponse.Error(404, $"unknown building/tree prefab '{prefabName}'; search via /prefabs?category=building|tree&query=...");
             }
-            if (IsLocked(prefabEntity) && !IsForced(request))
-            {
-                return BridgeResponse.Error(409, $"prefab '{prefab.name}' is locked (milestone not reached); pass force=true to place anyway");
-            }
-
             float3 position = new float3(x, 0f, z);
-            if (request.TryGetFloat("y", out float y))
+            if (request.Query.ContainsKey("y"))
             {
+                if (!request.TryGetFloat("y", out float y) || !math.isfinite(y))
+                    return BridgeResponse.Error(400, "y must be finite");
                 position.y = y;
             }
             else
@@ -315,6 +316,8 @@ namespace CS2MCP
                 position.y = TerrainUtils.SampleHeight(ref heightData, position);
             }
             quaternion rotation = quaternion.RotateY(math.radians(rotationDegrees));
+            error = CheckBuildingPlacement(request, prefabEntity, prefab, position, rotation, rotationDegrees);
+            if (error != null) return error;
 
             BridgeToolSystem tool = World.GetOrCreateSystemManaged<BridgeToolSystem>();
             if (!tool.TryQueuePlacement(prefabEntity, prefab, position, rotation, request))
