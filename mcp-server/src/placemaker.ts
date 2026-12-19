@@ -41,6 +41,33 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
     inputSchema: { recipe: id.optional() }, annotations: read,
   }, args => call("/placemaker/recipes", args)));
 
+  tools.push(server.registerTool("cs2_placemaker_lots", {
+    description: "Inspect Outgrow status and looks. Optionally inspect lots by exact IDs or polygon. " +
+      "Check planned, garden area, paving and objects after a stamp. Paused means hidden in this city.",
+    inputSchema: { lots: lots.optional(), points: polygon.optional(),
+      controls: z.boolean().optional().describe("Include supported Outgrow override IDs, ranges and choices.") }, annotations: read,
+  }, ({ lots, points, controls }) => {
+    if (lots && points) return error(new Error("Use lots or points separately"));
+    return call("/placemaker/outgrow", { lots: lots?.join(","), points: outline(points), controls });
+  }));
+
+  tools.push(server.registerTool("cs2_placemaker_outgrow", {
+    description: "Apply or remove Placemaker Outgrow on explicit lots. Apply replaces the previous look and overrides. " +
+      "Enable or disable changes city-wide visibility. autoOn and autoOff control Outgrow for new buildings. " +
+      "Poll cs2_placemaker_lots after submission.",
+    inputSchema: {
+      action: z.enum(["apply", "remove", "enable", "disable", "autoOn", "autoOff"]), lots: lots.optional(), dryRun,
+      look: id.optional().describe("Look ID from cs2_placemaker_lots, or zone for the zone default."),
+      changes: z.record(id, z.number().finite()).optional().describe(
+        "Per-lot overrides from cs2_placemaker_lots with controls=true."),
+    },
+  }, ({ lots, dryRun = true, ...args }) => {
+    const stamp = args.action === "apply" || args.action === "remove";
+    if (stamp !== !!lots || (args.action !== "apply" && (args.look || args.changes)))
+      return error(new Error("Only apply/remove accept and require lots. Only apply accepts look and changes."));
+    return call("/build/placemaker/outgrow", { ...args, lots: lots?.join(","), dryRun });
+  }));
+
 
   // The C# gate is authoritative. Keep discovery in sync even when a city is
   // loaded or the game restarts during a long-lived MCP session.

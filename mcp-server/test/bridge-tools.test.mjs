@@ -240,7 +240,7 @@ test("Placemaker discovery follows the current city and fails closed on legacy o
   assert.deepEqual(await available(), []);
   state = [200, { active: true }];
   await invoke("ping");
-  assert.ok((await available()).includes("cs2_placemaker_assets"));
+  assert.ok((await available()).includes("cs2_placemaker_outgrow"));
   gameMode = "MainMenu";
   await invoke("ping");
   assert.deepEqual(await available(), []);
@@ -248,7 +248,7 @@ test("Placemaker discovery follows the current city and fails closed on legacy o
   for (state of [[200, { active: false }], [200, { active: "true" }], [503, { active: true }]]) {
     await invoke("ping");
     assert.deepEqual(await available(), []);
-    const r = await invoke("placemaker_assets");
+    const r = await invoke("placemaker_outgrow", { action: "enable", dryRun: false });
     assert.ok(r.isError);
   }
   assert.ok(requests.every(r => r.url.pathname === "/ping"));

@@ -63,6 +63,8 @@ namespace CS2MCP
                 {
                     case "/placemaker/assets": return PlacemakerAssets(request, mod);
                     case "/placemaker/recipes": return PlacemakerRecipes(request, mod);
+                    case "/placemaker/outgrow":
+                    case "/build/placemaker/outgrow": return PlacemakerOutgrow(request, mod);
                     default: return BridgeResponse.Error(404, "unknown Placemaker operation");
                 }
             }
