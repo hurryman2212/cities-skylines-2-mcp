@@ -115,11 +115,19 @@ namespace CS2MCP
                 return error;
             }
             BridgeRoadToolSystem tool = World.GetOrCreateSystemManaged<BridgeRoadToolSystem>();
-            if (!tool.TryQueueBuild(prefabEntity, prefab, start, end, bezier, request))
+            // Road-specific merging and height tolerances do not apply to
+            // utilities or fences. Power lines verify terminal IDs in the tool.
+            bool readBack = EntityManager.HasComponent<RoadData>(prefabEntity);
+            var proxy = readBack ? new BridgeRequest { Method = request.Method, Path = request.Path } : request;
+            if (!tool.TryQueueBuild(prefabEntity, prefab, start, end, bezier, proxy))
             {
                 return BridgeResponse.Error(409, "another road operation is in progress, retry shortly");
             }
-            // Completed asynchronously by BridgeRoadToolSystem over the next tool frames.
+            if (readBack)
+            {
+                World.GetOrCreateSystemManaged<BridgeGridBuilderSystem>().Defer(proxy, request, response =>
+                    response.Status != 200 ? response : ReadRoadResult(prefabEntity, prefab.name, bezier, start, end));
+            }
             return null;
         }
 

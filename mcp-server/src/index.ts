@@ -1632,7 +1632,8 @@ server.registerTool(
       "otherwise splits the nearest compatible segment at that point (a track never joins a road). Ends with " +
       "nothing in range start freely on the terrain. Straight, or curved through cx/cz (needed where tracks must " +
       "leave a junction smoothly). Use for new road links and ramps, and for track spurs to station tracks (find " +
-      "those with cs2_road_graph allNets). Validated by the game; costs money like a player build.",
+      "those with cs2_road_graph allNets). The game can merge collinear segments. In that case an endpoint " +
+      "inside a segment can return insideSegment instead of a junction. Check the graph if the result is uncertain.",
     inputSchema: {
       prefab: z.string().describe("Exact network prefab name (cs2_find_prefabs category road or net)"),
       x1: z.number().describe("Start X"),
