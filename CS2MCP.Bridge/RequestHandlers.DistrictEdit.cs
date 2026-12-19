@@ -165,6 +165,13 @@ namespace CS2MCP
             {
                 return error;
             }
+            return ReshapeDistrictArea(request, district, "/districts/detail");
+        }
+
+        internal static BridgeResponse ValidateDistrictCorners(BridgeRequest request, out float2[] corners, out double signedArea)
+        {
+            corners = null;
+            signedArea = 0;
             if (!request.Query.TryGetValue("points", out string raw) || string.IsNullOrWhiteSpace(raw))
             {
                 return BridgeResponse.Error(400, "provide ?points=x,z;x,z;x,z;... (3+ corners in world meters)");
@@ -178,13 +185,14 @@ namespace CS2MCP
             {
                 return BridgeResponse.Error(400, "polygon too complex (max 64 corners)");
             }
-            var corners = new float2[pairs.Length];
+            corners = new float2[pairs.Length];
             for (int i = 0; i < pairs.Length; i++)
             {
                 string[] parts = pairs[i].Split(',');
                 if (parts.Length != 2
                     || !float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
-                    || !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float z))
+                    || !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float z)
+                    || !math.isfinite(x) || !math.isfinite(z) || math.abs(x) > kWorldHalfSize || math.abs(z) > kWorldHalfSize)
                 {
                     return BridgeResponse.Error(400, $"cannot parse corner '{pairs[i]}'; expected x,z");
                 }
@@ -212,7 +220,6 @@ namespace CS2MCP
                     }
                 }
             }
-            double signedArea = 0;
             for (int i = 0; i < corners.Length; i++)
             {
                 float2 p = corners[i];
@@ -222,6 +229,17 @@ namespace CS2MCP
             if (Math.Abs(signedArea) * 0.5 < 1.0)
             {
                 return BridgeResponse.Error(400, "SmallArea: the polygon has (almost) no area");
+            }
+
+            return null;
+        }
+
+        private BridgeResponse ReshapeDistrictArea(BridgeRequest request, Entity district, string detailPath)
+        {
+            BridgeResponse error = ValidateDistrictCorners(request, out float2[] corners, out double signedArea);
+            if (error != null)
+            {
+                return error;
             }
 
             TerrainHeightData heightData = World.GetOrCreateSystemManaged<TerrainSystem>().GetHeightData();
@@ -241,7 +259,7 @@ namespace CS2MCP
             PrefabBase prefab = World.GetOrCreateSystemManaged<PrefabSystem>().GetPrefab<PrefabBase>(areaPrefab);
 
             // The area tool completes this proxy with extractor wording; re-word it for districts.
-            var proxy = new BridgeRequest { Method = "GET", Path = "/build/district/reshape" };
+            var proxy = new BridgeRequest { Method = request.Method, Path = request.Path };
             BridgeAreaToolSystem tool = World.GetOrCreateSystemManaged<BridgeAreaToolSystem>();
             if (!tool.TryQueueReshape(district, Entity.Null, areaPrefab, prefab, nodes, proxy))
             {
@@ -261,7 +279,7 @@ namespace CS2MCP
                     district = new { index = district.Index, version = district.Version },
                     nodes = count,
                     polygonArea = areaSquareMeters,
-                    note = "applied through the area tool pipeline (the game validated the shape); check /districts/detail for the new polygon",
+                    note = $"The game validated and applied the boundary. Check {detailPath} for the new polygon.",
                 });
             });
             return null;

@@ -49,6 +49,9 @@ namespace CS2MCP
 
         public BridgeResponse Handle(BridgeRequest request)
         {
+            if (request.Path.StartsWith("/parks/", StringComparison.Ordinal)
+                || request.Path.StartsWith("/build/parks/", StringComparison.Ordinal))
+                return HandleParks(request);
             switch (request.Path)
             {
                 case "/state":

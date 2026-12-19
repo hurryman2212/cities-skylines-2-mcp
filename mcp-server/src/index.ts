@@ -11,6 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { waitForSimulation } from "./simulation-wait.js";
+import { registerParks } from "./parks.js";
 
 const BRIDGE_URL = (process.env.CS2_BRIDGE_URL ?? "http://127.0.0.1:8642").replace(/\/+$/, "");
 const BRIDGE_TOKEN = process.env.CS2MCP_TOKEN?.trim() ?? "";
@@ -2279,6 +2280,8 @@ registerJsonTool(
   "Stages of the headless build tools, the currently active tool and watchdog recovery counts.",
   "/build/tools/status",
 );
+
+registerParks(server, bridgeJson, jsonResult, errorResult);
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
