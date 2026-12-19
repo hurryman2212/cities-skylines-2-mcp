@@ -29,6 +29,16 @@ async function openBridge(t) {
   return { client, requests };
 }
 
+test("ground props have their own search category and validated placement", async t => {
+  const { client, requests } = await openBridge(t);
+  await client.callTool({ name: "cs2_find_prefabs", arguments: { category: "prop", query: "Pot" } });
+  assert.equal(requests[0].url.searchParams.get("category"), "prop");
+  const invalid = await client.callTool({ name: "cs2_place_prop",
+    arguments: { prefab: "FlowerPot01", x: 0, z: -8000 } });
+  assert.ok(invalid.isError);
+  assert.equal(requests.length, 1);
+});
+
 test("zoning tools validate and forward rectangle, square and overwrite options", async (t) => {
   const { client, requests } = await openBridge(t);
   const rectangle = await client.callTool({ name: "cs2_zone_area", arguments: {

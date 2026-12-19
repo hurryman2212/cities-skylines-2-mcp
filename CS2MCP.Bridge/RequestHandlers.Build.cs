@@ -224,8 +224,11 @@ namespace CS2MCP
                 case "tree":
                     query = TreePrefabQuery;
                     break;
+                case "prop":
+                    query = PropPrefabs;
+                    break;
                 default:
-                    return BridgeResponse.Error(400, "category must be 'building', 'road', 'net' (all networks incl. pipes/power/tracks/paths) or 'tree'");
+                    return BridgeResponse.Error(400, "category must be building, road, net, tree or prop");
             }
 
             request.Query.TryGetValue("query", out string search);
@@ -239,7 +242,7 @@ namespace CS2MCP
                 foreach (Entity entity in entities)
                 {
                     PrefabBase prefab = prefabSystem.GetPrefab<PrefabBase>(entity);
-                    if (prefab == null)
+                    if (prefab == null || (category == "prop" && !IsDecoration(entity, prefab)))
                     {
                         continue;
                     }
@@ -266,7 +269,8 @@ namespace CS2MCP
                 category,
                 totalMatches = total,
                 returned = results.Count,
-                note = "use the exact 'name' value with /build/place; locked prefabs need milestone progress",
+                note = category == "prop" ? "use the exact name with cs2_place_prop"
+                    : "use the exact 'name' value with /build/place; locked prefabs need milestone progress",
                 stalenessWarning = LockStalenessWarning,
                 prefabs = results,
             });

@@ -406,14 +406,13 @@ server.registerTool(
   {
     title: "Search placeable prefabs",
     description:
-      "Search the game's building or road prefabs by name substring. Returns exact prefab names " +
-      "needed by cs2_place_building, plus their type and locked state. Example queries: 'school', " +
-      "'FireHouse', 'WindTurbine', 'Highway'.",
+      "Search by prefab name and get the exact names, types and locked states. For decorations use " +
+      "category prop with queries like GardenBench, FlowerPot or PlantPot, then cs2_place_prop.",
     inputSchema: {
       category: z
-        .enum(["building", "road", "net", "tree"])
+        .enum(["building", "road", "net", "tree", "prop"])
         .optional()
-        .describe("Prefab category (default building); 'net' = all networks incl. train tracks, pipes, power lines, pedestrian paths"),
+        .describe("Default building. Use prop for ground decorations such as benches and flower pots, net for linear networks."),
       query: z.string().optional().describe("Case-insensitive name substring filter"),
       limit: z.number().int().min(1).max(200).optional().describe("Max results (default 50)"),
     },
@@ -425,6 +424,28 @@ server.registerTool(
     if (limit) params.set("limit", String(limit));
     try {
       return jsonResult(await bridgeJson(`/prefabs?${bridgeQueryString(params)}`));
+    } catch (err) {
+      return errorResult(err);
+    }
+  },
+);
+
+server.registerTool(
+  "cs2_place_prop",
+  {
+    title: "Place a decorative prop",
+    description: "Place a ground decoration at x,z using the native placement tool. Check the result with cs2_screenshot.",
+    inputSchema: {
+      prefab: z.string().trim().min(1).describe("Exact name from cs2_find_prefabs with category prop"),
+      x: z.number().finite().min(-7168).max(7168),
+      z: z.number().finite().min(-7168).max(7168),
+      rotation: z.number().finite().optional().describe("Yaw in degrees, default 0"),
+    },
+  },
+  async ({ prefab, x, z, rotation = 0 }) => {
+    const params = new URLSearchParams({ prefab, x: String(x), z: String(z), rotation: String(rotation) });
+    try {
+      return jsonResult(await bridgeJson(`/build/prop?${bridgeQueryString(params)}`, 15_000));
     } catch (err) {
       return errorResult(err);
     }
