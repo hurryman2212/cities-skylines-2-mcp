@@ -17,6 +17,7 @@ namespace CS2MCP
         internal sealed class StudioCommand
         {
             public string Action, Material, Part = "roadway", Shape = "round";
+            public string MakerSettings;
             public float Size = 8f, Strength = 1f, Softness, Angle, Scale = 1f;
             public float2[] Points;
             public readonly List<Entity> Roads = new List<Entity>();
@@ -40,7 +41,7 @@ namespace CS2MCP
                 string allowed = Action switch
                 {
                     "undo" or "redo" or "undoDecal" or "redoDecal" => "stamp",
-                    "decal" => "decal x z rotation scale",
+                    "decal" => "decal x z rotation scale makerSettings",
                     "polygon" => "paint points strength softness",
                     "erase" or "stroke" => "paint points strength softness size angle shape",
                     "road" => "paint roads part strength",
@@ -62,6 +63,9 @@ namespace CS2MCP
                 {
                     if (!request.Query.TryGetValue("decal", out Material) || string.IsNullOrWhiteSpace(Material))
                         return "provide an exact decal ID";
+                    if (request.Query.TryGetValue("makerSettings", out MakerSettings) &&
+                        !Material.StartsWith("maker:", StringComparison.Ordinal))
+                        return "makerSettings requires a Decal Maker ID";
                     if (!Coordinate(request, "x", out float x) || !Coordinate(request, "z", out float z))
                         return "provide finite map coordinates x,z";
                     Points = new[] { new float2(x, z) };
@@ -172,8 +176,8 @@ namespace CS2MCP
         private int m_MakerVersion;
         private bool m_MakerUndone;
 
-        // Decal Maker v2 has its own catalog and history. Offer only the mod's
-        // built-in procedural kinds, with no image, text or custom definition input.
+        // Decal Maker v2 has its own catalog and history. Picture inputs
+        // are validated separately from the procedural kind names.
         internal static bool ProceduralKind(string key)
         {
             if (string.IsNullOrEmpty(key)) return false;
@@ -190,10 +194,11 @@ namespace CS2MCP
             object types = mod.GetType(Maker + "MakerTypesHost")?.GetProperty("Types")?.GetValue(null);
             if (types == null || !(maker?.GetProperty("Kinds")?.GetValue(null) is IEnumerable<string> kinds)) return;
             MethodInfo has = types.GetType().GetMethod("Has", new[] { typeof(string) });
-            foreach (string key in kinds.Where(ProceduralKind))
+            foreach (string key in kinds.Where(k => k == "picture/picture" || ProceduralKind(k)))
             {
                 if (!(bool)has.Invoke(types, new object[] { key.Split('/')[0] })) continue;
-                items.Add(new StudioItem { category = "decal", id = "maker:" + key, name = key, kind = "procedural" });
+                items.Add(new StudioItem { category = "decal", id = "maker:" + key, name = key,
+                    kind = key == "picture/picture" ? "picture" : "procedural" });
             }
         }
 
@@ -251,7 +256,8 @@ namespace CS2MCP
                 int step = Array.IndexOf(MakerScales(mod), command.Scale);
                 if (step < 0) return BridgeResponse.Error(400, "choose a scale from makerScales");
                 string key = command.Material.Substring("maker:".Length);
-                if (!ProceduralKind(key)) return BridgeResponse.Error(400, "unknown procedural decal");
+                string issue = PmMakerImageSettings(mod, key, command.MakerSettings, out string settings);
+                if (issue != null) return BridgeResponse.Error(400, issue);
                 if (!command.DryRun)
                 {
                     string[] pair = key.Split('/');
@@ -261,7 +267,6 @@ namespace CS2MCP
                     var push = undo.GetMethod("Push", new[] { stepType });
                     var create = placeType.GetMethod("Create", new[] { typeof(IList<>).MakeGenericType(placementType) });
                     if (create == null || push == null) return BridgeResponse.Error(503, "incompatible Decal Maker API");
-                    string settings = Newtonsoft.Json.JsonConvert.SerializeObject(new { kind = pair[1], seed = 1 });
                     object def = defs.GetMethod("Define").Invoke(null, new object[] { pair[0], settings });
                     if (def == null) return BridgeResponse.Error(409, "Decal Maker refused the built-in definition");
                     string id = (string)def.GetType().GetField("Id").GetValue(def);
@@ -357,7 +362,7 @@ namespace CS2MCP
                     : i.category == "paint" || (i.category == "blend" && command.Action != "road"))))
                 return BridgeResponse.Error(400, "unknown or incompatible Studio ID; roads require a plain paint");
             if (command.Action is "undoDecal" or "redoDecal" ||
-                (command.Action == "decal" && items.Any(i => i.kind == "procedural" && i.id == command.Material)))
+                (command.Action == "decal" && command.Material.StartsWith("maker:", StringComparison.Ordinal)))
                 return MakerEdit(mod, command);
             return StudioEdit(command, mod, layer, history);
         }

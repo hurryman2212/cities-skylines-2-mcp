@@ -96,3 +96,20 @@ test("invalid transfer acknowledgement does not replay an image or leak a filena
   await run("images", { image: "가 나+1.jpg", offset: 2, limit: 3 });
   assert.equal(new URL(calls[1].path, "http://localhost").searchParams.get("image"), "가 나+1.jpg");
 });
+
+test("image paints, layers and Decal Maker retain the exact library reference", async t => {
+  const { run, calls } = await session(t);
+  const image = "구름 1+2.jpg";
+  const paint = { action: "create", name: "Clouds", kind: "picture", values: { image, sizeM: 4 } };
+  const decal = { action: "create", name: "Cloud decal", kind: "decal",
+    layers: [{ kind: "picture", values: { image, opacity: 75 } }] };
+  for (const args of [paint, decal]) {
+    assert.ok(!(await run("edit_material", args)).isError);
+    assert.deepEqual(calls.at(-1).packet, { ...args, dryRun: true });
+  }
+  const makerSettings = { image, contrast: 50, cutPicks: "0.1,0.2" };
+  await run("studio", { action: "decal", decal: "maker:picture/picture", x: -10, z: 50, makerSettings });
+  const params = new URL(calls.at(-1).path, "http://localhost").searchParams;
+  assert.equal(params.get("dryRun"), "true");
+  assert.deepEqual(JSON.parse(params.get("makerSettings")), makerSettings);
+});

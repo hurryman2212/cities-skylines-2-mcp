@@ -170,6 +170,9 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
       strength: z.number().min(0.01).max(1).optional(),
       roads: z.array(ref).min(1).max(32).optional(), part: z.enum(["roadway", "sidewalks"]).optional(),
       decal: id.optional(), x: coord.optional(), z: coord.optional(), rotation: z.number().finite().optional(),
+      makerSettings: z.record(z.string().min(1).max(64), z.union([z.string().max(2048), z.number().finite(), z.boolean()]))
+        .optional().describe("For maker:picture/picture pass {image: 'Studio image ID'}. Image masks use maskPicture, " +
+          "and maker:centerpiece/kaleidoscope uses kaleidoImage. Keep original files for Decal Maker."),
       scale: z.number().min(0.05).max(20).optional(), stamp: z.number().int().positive().optional(), dryRun,
     },
   }, ({ points, roads, dryRun = true, ...args }) => call("/build/placemaker/studio",
