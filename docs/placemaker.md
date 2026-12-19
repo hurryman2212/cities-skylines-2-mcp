@@ -83,6 +83,7 @@ reopen it after synchronizing. Keep the generated assets with the city.
   handle house palettes. `cs2_placemaker_material` and
   `cs2_placemaker_edit_material` handle custom paints, blends and decal layers.
   Library edits can affect other cities.
-- Exports return JSON for reimport. Client file paths and external images are
-  unsupported. Retain custom decal definitions for future sessions.
-  World-specific markers and manual touches belong in the project request.
+- Exports return JSON for reimport. Transfer
+  [external pictures](placemaker-images.md) separately. Retain custom decal
+  definitions for future sessions. World-specific markers and manual touches
+  belong in the project request.
