@@ -40,11 +40,19 @@ namespace CS2MCP
                 return reader.Read() ? null : data;
             }
 
-            public static bool Control(JObject control, JToken value)
+            public static bool Control(JObject control, JToken value, Func<string, bool> imageAvailable = null)
             {
                 string text = value?.Type == JTokenType.String ? (string)value : null;
                 switch ((string)control["widget"])
                 {
+                    case "image":
+                        // Studio stores the exact image library key, never a file path.
+                        if (imageAvailable == null || string.IsNullOrWhiteSpace(text) || text.Length > 255
+                            || text.Any(char.IsControl) || text.IndexOfAny(new[] { '/', '\\' }) >= 0
+                            || text == "." || text == "..") return false;
+                        if (text.Contains(":") && !(text.StartsWith("pm:", StringComparison.Ordinal) && Id(text.Substring(3))))
+                            return false;
+                        return imageAvailable(text);
                     case "slider":
                     case "angle": return Numeric(value, (double)control["min"], (double)control["max"]);
                     case "toggle": return value?.Type == JTokenType.Boolean;
@@ -54,6 +62,27 @@ namespace CS2MCP
                         && control["options"].Any(o => (string)o["id"] == text);
                     default: return false;
                 }
+            }
+
+            public static string CheckValues(string kind, JObject values, JArray controls,
+                Func<string, bool> imageAvailable, bool imagesOnly = false)
+            {
+                foreach (var control in controls.OfType<JObject>())
+                {
+                    string key = (string)control["id"];
+                    if ((string)control["widget"] == "image" && !Control(control, values[key], imageAvailable))
+                        return $"'{kind}' needs an available Studio image ID in values.{key}";
+                }
+                foreach (var p in values.Properties())
+                {
+                    var control = controls.OfType<JObject>().FirstOrDefault(c => (string)c["id"] == p.Name);
+                    if ((string)control?["widget"] == "image") continue;
+                    // StudioImages.PicturesOf falls back to the legacy "image" key.
+                    // Do not allow it on a material whose schema has no such control.
+                    if (p.Name == "image" || (!imagesOnly && (control == null || !Control(control, p.Value))))
+                        return $"unknown or invalid {kind} control '{p.Name}'";
+                }
+                return null;
             }
 
             public static string Blend(JObject values, Func<string, bool> paint, Func<string, bool> foliage)
@@ -116,6 +145,7 @@ namespace CS2MCP
             public readonly object Library;
             public readonly object Kinds;
             public readonly Assembly Mod;
+            public readonly HashSet<string> Images = new HashSet<string>(StringComparer.Ordinal);
             public MaterialLibrary(Assembly mod)
             {
                 Mod = mod;
@@ -127,11 +157,9 @@ namespace CS2MCP
 
             public object Spec(string kind, bool layer = false)
             {
-                if (kind == "picture" || !MaterialInput.Id(kind)) return null;
-                object spec = !layer && kind == "decal" ? PmProjectApi.Read(Kinds, "DecalShape")
+                if (!MaterialInput.Id(kind)) return null;
+                return !layer && kind == "decal" ? PmProjectApi.Read(Kinds, "DecalShape")
                     : PmProjectApi.Call(Kinds, layer ? "Layer" : "Paint", kind);
-                return spec == null || PmProjectApi.Items(spec, "Controls").Any(c => PmProjectApi.Text(c, "Widget") == "image")
-                    ? null : spec;
             }
 
             public JArray Controls(object spec, object values = null)
@@ -140,17 +168,26 @@ namespace CS2MCP
                 return JArray.Parse(PmProjectApi.Call(spec, "ControlsJson", values, null).ToString());
             }
 
-            public string Validate(string kind, JObject values, bool layer = false)
+            private bool ImageAvailable(string file)
+            {
+                if (Images.Contains(file)) return true;
+                if (!PmImageAvailable(Mod, file)) return false;
+                Images.Add(file);
+                return true;
+            }
+
+            public string Validate(string kind, JObject values, bool layer = false, bool imagesOnly = false)
             {
                 var spec = Spec(kind, layer);
-                if (spec == null) return "unknown or image-based Studio kind: " + kind;
-                var controls = Controls(spec);
-                foreach (var p in values.Properties())
-                {
-                    var control = controls.OfType<JObject>().FirstOrDefault(c => (string)c["id"] == p.Name);
-                    if (control == null || !MaterialInput.Control(control, p.Value)) return $"unknown or invalid {kind} control '{p.Name}'";
-                }
-                return null;
+                if (spec == null) return "unknown Studio kind: " + kind;
+                return MaterialInput.CheckValues(kind, values, Controls(spec), ImageAvailable, imagesOnly);
+            }
+
+            public bool BlendPaint(string id)
+            {
+                if (!(bool)PmProjectApi.Call(Library, "CanBePart", id)) return false;
+                var paint = Export(Find(id));
+                return Validate((string)paint["kind"], (JObject)paint["values"], imagesOnly: true) == null;
             }
 
             public static JObject Export(object asset)
@@ -219,8 +256,7 @@ namespace CS2MCP
             if (q.Count == 0)
             {
                 string[] Kinds(string field) => PmProjectApi.Items(studio.Kinds, field)
-                    .Where(s => !PmProjectApi.Items(s, "Controls").Any(c => PmProjectApi.Text(c, "Widget") == "image"))
-                    .Select(s => PmProjectApi.Text(s, "Id")).Where(s => s != "picture").ToArray();
+                    .Select(s => PmProjectApi.Text(s, "Id")).ToArray();
                 return BridgeResponse.Json(new { paintKinds = Kinds("PaintKinds"), decalLayers = Kinds("LayerKinds"),
                     otherKinds = new[] { "decal", "blend" } });
             }
@@ -233,16 +269,43 @@ namespace CS2MCP
             string kind = (string)definition?["kind"] ?? q.Values.First();
             bool blend = kind == "blend" && !q.ContainsKey("layer");
             object spec = blend ? null : studio.Spec(kind, q.ContainsKey("layer"));
-            if ((!blend && spec == null) || (definition?["layers"] is JArray layers
-                && layers.Any(l => studio.Spec((string)l["kind"], true) == null)))
-                return BridgeResponse.Error(400, "unknown or image-based material");
+            if (!blend && spec == null) return BridgeResponse.Error(400, "unknown Studio kind");
+            if (definition != null && blend)
+            {
+                // A blend can reference a picture paint without having any image
+                // controls of its own. Surface those dependencies on export too.
+                if (definition["values"]["image"] != null)
+                    return BridgeResponse.Error(409, "a blend must reference picture paints by material ID");
+                for (int i = 1; i <= 6; i++)
+                {
+                    string paintId = (string)definition["values"]["m" + i];
+                    if (string.IsNullOrEmpty(paintId) || paintId == "ground") continue;
+                    object paint = MaterialInput.Id(paintId) ? PmProjectApi.Call(studio.Library, "Paint", paintId) : null;
+                    if (paint == null || PmProjectApi.Text(paint, "Kind") == "blend") continue;
+                    var paintDef = MaterialLibrary.Export(paint);
+                    string error = studio.Validate((string)paintDef["kind"], (JObject)paintDef["values"], imagesOnly: true);
+                    if (error != null) return BridgeResponse.Error(409, error);
+                }
+            }
+            else if (definition != null)
+            {
+                string problem = studio.Validate(kind, (JObject)definition["values"], imagesOnly: true);
+                if (problem == null && definition["layers"] is JArray layers)
+                    foreach (var l in layers)
+                    {
+                        problem = studio.Validate((string)l["kind"], (JObject)l["values"], layer: true, imagesOnly: true);
+                        if (problem != null) break;
+                    }
+                if (problem != null) return BridgeResponse.Error(409, problem);
+            }
             return BridgeResponse.Json(new
             {
-                id, kind, definition,
+                id, kind, definition, images = studio.Images,
                 version = asset == null ? null : (int?)PmProjectApi.Read(asset, "Version"),
                 editable = asset != null && CustomMaterial(studio, asset, id),
                 controls = blend ? null : studio.Controls(spec, asset == null ? null : PmProjectApi.Read(asset, "Values")),
                 note = blend ? "Layers 1..6 use m1 (plain paint ID), s1 strength 0..100, f1/t1 slopes 0..90, e1 fade 0..30, z1 patch 0..64, g1 foliage [{a,d,c}]. Number subsequent layers consecutively."
+                    : kind == "picture" || studio.Images.Count > 0 ? "Use values.image with the exact Studio image ID. Portable definitions reference images by ID. Import the images separately before reusing the definition."
                     : kind == "decal" ? "Decals need 1..8 layers. Keep a portable copy because Placemaker 2.0 may not reload the design on restart."
                     : "Use exported definition for import. Edit requires a custom material and its current version.",
             });
@@ -300,11 +363,9 @@ namespace CS2MCP
             var values = (JObject)def["values"];
             if (kind == "blend")
             {
-                bool Paint(string paint) => (bool)PmProjectApi.Call(studio.Library, "CanBePart", paint)
-                    && studio.Spec(PmProjectApi.Text(studio.Find(paint), "Kind")) != null;
                 bool Plant(string asset) => PmProjectApi.Call(PmProjectApi.TypeOf(studio.Mod, "Game.Studio.Foliage.FoliageCatalog"),
                     "Find", World, asset) != null;
-                problem = MaterialInput.Blend(values, Paint, Plant);
+                problem = MaterialInput.Blend(values, studio.BlendPaint, Plant);
             }
             else
             {
@@ -317,7 +378,7 @@ namespace CS2MCP
                     }
             }
             if (problem != null) return BridgeResponse.Error(400, problem);
-            if (dryRun) return BridgeResponse.Json(new { action, dryRun, valid = true, id, definition = def });
+            if (dryRun) return BridgeResponse.Json(new { action, dryRun, valid = true, id, definition = def, images = studio.Images });
             object saved = studio.Save(def, action == "edit" ? source : null);
             if (saved == null) return BridgeResponse.Error(500, "Studio did not return a material. Inspect the library before retrying.");
             string savedId = PmProjectApi.Text(saved, "Id");
@@ -326,7 +387,7 @@ namespace CS2MCP
                 m_MaterialCopies[savedId] = (saved, result.ToString(Formatting.None));
             return BridgeResponse.Json(new
             {
-                action, dryRun, id = savedId, version = PmProjectApi.Read(saved, "Version"), definition = result,
+                action, dryRun, id = savedId, version = PmProjectApi.Read(saved, "Version"), definition = result, images = studio.Images,
                 note = kind == "decal" ? "Keep the exported definition for reuse after a restart."
                     : "Studio updated the shared library. Disk persistence is asynchronous.",
             });

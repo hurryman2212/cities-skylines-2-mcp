@@ -24,7 +24,7 @@ export function registerPlacemakerMaterials(
     title: "Read Studio material definitions and controls",
     description: "Omit inputs to discover paint kinds and decal layers. Pass kind or layer to get the native controls, " +
       "or id from cs2_placemaker_materials to export a portable definition, version and editability. " +
-      "Blend definitions reference paint IDs in the destination library.",
+      "Blend definitions reference paint IDs. Use kind=picture or layer=picture for controls on imported images.",
     inputSchema: { id: id.optional(), kind: id.optional(), layer: id.optional() },
     annotations: { readOnlyHint: true },
   }, async args => {
@@ -39,7 +39,9 @@ export function registerPlacemakerMaterials(
   const edit = server.registerTool("cs2_placemaker_edit_material", {
     title: "Create or edit a custom Studio material",
     description: "Create with kind and name, clone by id, or import a definition from cs2_placemaker_material. " +
-      "Edit custom materials only with id and expectedVersion. Values patch existing controls. Layers replace the " +
+      "For image paint use kind=picture with values.image from cs2_placemaker_images. For image decals use " +
+      "kind=decal with layers containing {kind:'picture',values:{image:'ID'}}. Portable definitions reference " +
+      "separately imported images. Edit custom materials only with id and expectedVersion. Layers replace the " +
       "entire decal layer list. Cleanup removes only unused materials created in this session, with matching version. " +
       "Library changes can affect other cities. Preview first. Keep an exported copy of custom decals for reuse after restarts.",
     inputSchema: {
