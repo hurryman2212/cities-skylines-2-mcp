@@ -269,7 +269,8 @@ namespace CS2MCP
             return BridgeResponse.Json(new
             {
                 gameMode = manager != null ? manager.gameMode.ToString() : "Unknown",
-                isLoading = manager != null && manager.isGameLoading,
+                isLoading = manager == null || manager.isGameLoading,
+                ready = manager != null && !manager.isGameLoading,
                 cityLoaded = inGame,
                 cityName,
                 simulation,

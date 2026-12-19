@@ -45,7 +45,27 @@ async function bridgeFetch(path: string, timeoutMs: number): Promise<Response> {
 }
 
 async function bridgeJson(path: string, timeoutMs = 12_000): Promise<unknown> {
-  const res = await bridgeFetch(path, timeoutMs);
+  const deadline = Date.now() + timeoutMs;
+  for (let attempt = 0; ; attempt++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new BridgeError("Bridge request deadline exceeded");
+    const res = await bridgeFetch(path, remaining);
+    // Older bridges reply during Apply. Retry only an explicit pre-submission
+    // rejection, never a network failure, an interrupted job or a validation error.
+    if (res.status === 409 && path.startsWith("/build/") && attempt < 4) {
+      const result = await res.clone().json().catch(() => null) as { error?: string } | null;
+      const delay = 50 * (1 << attempt);
+      if (/^another (build|road|area|transit) operation is in progress, retry shortly$/.test(result?.error ?? "")
+          && Date.now() + delay < deadline) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        continue;
+      }
+    }
+    return parseBridgeResponse(res);
+  }
+}
+
+async function parseBridgeResponse(res: Response): Promise<unknown> {
   const text = await res.text();
   let payload: unknown;
   try {
@@ -71,6 +91,16 @@ function errorResult(err: unknown) {
 
 const server = new McpServer({ name: "cs2-mcp", version: "0.8.0" });
 
+// A 0.9 bridge can say "Other, isLoading:false" before UIUpdate starts.
+async function ping() {
+  const state = await bridgeJson("/ping", 3_000) as {
+    gameMode: string; isLoading: boolean; ready?: boolean;
+  };
+  const ready = !state.isLoading && state.ready !== false &&
+    ["MainMenu", "Game", "Editor"].includes(state.gameMode);
+  return { ...state, ready, isLoading: !ready };
+}
+
 server.registerTool(
   "cs2_ping",
   {
@@ -83,7 +113,7 @@ server.registerTool(
   },
   async () => {
     try {
-      return jsonResult(await bridgeJson("/ping", 3_000));
+      return jsonResult(await ping());
     } catch (err) {
       return errorResult(err);
     }
@@ -103,6 +133,11 @@ server.registerTool(
   },
   async () => {
     try {
+      const status = await ping();
+      if (!status.ready) {
+        return jsonResult({ gameMode: status.gameMode, ready: false, isLoading: true,
+          cityLoaded: false, cityName: null, simulation: null });
+      }
       return jsonResult(await bridgeJson("/state"));
     } catch (err) {
       return errorResult(err);

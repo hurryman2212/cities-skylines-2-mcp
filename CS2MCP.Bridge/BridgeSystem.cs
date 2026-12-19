@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Concurrent;
+using Game.SceneFlow;
 using Colossal.Serialization.Entities;
 using Game;
 using Game.Simulation;
@@ -23,7 +23,8 @@ namespace CS2MCP
         private RequestHandlers m_Handlers;
         private SimulationSystem m_SimulationSystem;
         private uint m_FrameIndexAtLoad;
-        private readonly ConcurrentQueue<BridgeRequest> m_Pending = new ConcurrentQueue<BridgeRequest>();
+        private readonly RequestScheduler m_Pending = new RequestScheduler();
+        private readonly BridgeReadiness m_Readiness = new BridgeReadiness();
 
         /// <summary>
         /// False until the simulation has advanced at least one frame after the
@@ -68,7 +69,7 @@ namespace CS2MCP
                 port = parsed;
             }
 
-            m_Server = new HttpBridgeServer(port, m_Pending.Enqueue);
+            m_Server = new HttpBridgeServer(port, m_Pending.Enqueue, m_Readiness);
             try
             {
                 m_Server.Start();
@@ -82,6 +83,13 @@ namespace CS2MCP
         }
 
         [Preserve]
+        protected override void OnGamePreload(Purpose purpose, GameMode mode)
+        {
+            m_Readiness.Publish(mode.ToString(), true, true);
+            base.OnGamePreload(purpose, mode);
+        }
+
+        [Preserve]
         protected override void OnGameLoadingComplete(Purpose purpose, GameMode mode)
         {
             base.OnGameLoadingComplete(purpose, mode);
@@ -92,6 +100,9 @@ namespace CS2MCP
         [Preserve]
         protected override void OnUpdate()
         {
+            GameManager manager = GameManager.instance;
+            m_Readiness.Publish(manager == null ? "Unknown" : manager.gameMode.ToString(),
+                manager == null || manager.isGameLoading);
             if (!SimulationHasTickedSinceLoad && m_SimulationSystem.frameIndex != m_FrameIndexAtLoad)
             {
                 SimulationHasTickedSinceLoad = true;
@@ -121,24 +132,21 @@ namespace CS2MCP
                     RunDismissesPopups = false;
                 }
             }
-            while (m_Pending.TryDequeue(out BridgeRequest request))
+            m_Pending.Pump(m_Readiness, m_Handlers.GridToolsBusy, Dispatch);
+        }
+
+        private void Dispatch(BridgeRequest request)
+        {
+            try
             {
-                BridgeResponse response;
-                try
-                {
-                    // A null response means the handler completes the request
-                    // asynchronously itself (e.g. screenshots at end-of-frame).
-                    response = m_Handlers.Handle(request);
-                }
-                catch (Exception e)
-                {
-                    Mod.Log.Warn($"error handling {request.Method} {request.Path}: {e}");
-                    response = BridgeResponse.Error(500, $"{e.GetType().Name}: {e.Message}");
-                }
-                if (response != null)
-                {
-                    request.Complete(response);
-                }
+                // Asynchronous handlers complete the request after a tool update.
+                var response = m_Handlers.Handle(request);
+                if (response != null) request.Complete(response);
+            }
+            catch (Exception e)
+            {
+                Mod.Log.Warn($"error handling {request.Method} {request.Path}: {e}");
+                request.Complete(BridgeResponse.Error(500, $"{e.GetType().Name}: {e.Message}"));
             }
         }
 

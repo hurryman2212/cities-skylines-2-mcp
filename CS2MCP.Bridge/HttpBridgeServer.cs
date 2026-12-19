@@ -5,7 +5,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
-using Game.SceneFlow;
 
 namespace CS2MCP
 {
@@ -24,14 +23,16 @@ namespace CS2MCP
         private const string TokenEnvVar = "CS2MCP_TOKEN";
 
         private readonly int m_Port;
+        private readonly BridgeReadiness m_Readiness;
         private readonly string m_Token;
         private readonly Action<BridgeRequest> m_EnqueueToMainThread;
         private TcpListener m_Listener;
         private Thread m_AcceptThread;
         private volatile bool m_Running;
 
-        public HttpBridgeServer(int port, Action<BridgeRequest> enqueueToMainThread)
+        public HttpBridgeServer(int port, Action<BridgeRequest> enqueueToMainThread, BridgeReadiness readiness)
         {
+            m_Readiness = readiness;
             m_Port = port;
             m_EnqueueToMainThread = enqueueToMainThread;
             string token = Environment.GetEnvironmentVariable(TokenEnvVar);
@@ -142,10 +143,19 @@ namespace CS2MCP
                 return BridgeResponse.Error(405, request.Path + " changes game state and requires POST");
             }
 
+            if (!m_Readiness.TryReady(out string mode, out request.Generation))
+            {
+                return request.Path == "/state"
+                    ? LoadingState(mode)
+                    : BridgeResponse.Error(503, "game is loading or the simulation thread is not ready");
+            }
             m_EnqueueToMainThread(request);
             BridgeResponse response = request.WaitForResponse(MainThreadTimeoutMs);
-            return response ?? BridgeResponse.Error(503,
-                "simulation thread did not respond within 10s (game still loading, or bridge system disabled)");
+            if (response != null) return response;
+            bool cancelled = request.CancelQueued();
+            return BridgeResponse.Error(503, cancelled
+                ? "request expired in the queue; no changes made"
+                : "no response within 10s; outcome unknown, inspect before retrying");
         }
 
         private bool IsLoopbackHost(string host)
@@ -194,30 +204,23 @@ namespace CS2MCP
                 || path == "/transit/lines/delete";
         }
 
-        private static BridgeResponse HandlePing()
+        internal static BridgeResponse LoadingState(string mode)
         {
-            string gameMode = "Unknown";
-            bool isLoading = false;
-            try
-            {
-                GameManager manager = GameManager.instance;
-                if (manager != null)
-                {
-                    gameMode = manager.gameMode.ToString();
-                    isLoading = manager.isGameLoading;
-                }
-            }
-            catch
-            {
-                // GameManager not ready yet; report Unknown
-            }
+            return BridgeResponse.Json(new { gameMode = mode, isLoading = true, ready = false,
+                cityLoaded = false, cityName = (string)null, simulation = (object)null });
+        }
+
+        private BridgeResponse HandlePing()
+        {
+            bool ready = m_Readiness.TryReady(out string gameMode, out _);
             return BridgeResponse.Json(new
             {
                 ok = true,
                 mod = Mod.Name,
                 version = Mod.Version,
                 gameMode,
-                isLoading,
+                isLoading = !ready,
+                ready,
             });
         }
 

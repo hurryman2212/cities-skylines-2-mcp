@@ -5,12 +5,13 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-async function openBridge(t) {
+async function openBridge(t, reply = () => [200, { zoned: true }]) {
   const requests = [];
   const server = http.createServer((request, response) => {
     requests.push({ method: request.method, url: new URL(request.url, "http://localhost") });
-    response.writeHead(200, { "Content-Type": "application/json" });
-    response.end(JSON.stringify({ zoned: true }));
+    const [status, data] = reply(requests.at(-1));
+    response.writeHead(status, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(data));
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -28,6 +29,40 @@ async function openBridge(t) {
   await client.connect(transport);
   return { client, requests };
 }
+
+test("a 0.9 bridge in Other is still loading and must not be queried for ECS state", async t => {
+  let mode = "Other";
+  const { client, requests } = await openBridge(t, r => [200,
+    r.url.pathname === "/ping" ? { gameMode: mode, isLoading: false } : { cityLoaded: true }]);
+  const invoke = async name => JSON.parse((await client.callTool({ name, arguments: {} })).content[0].text);
+  assert.equal((await invoke("cs2_ping")).isLoading, true);
+  assert.equal((await invoke("cs2_game_state")).cityLoaded, false);
+  assert.ok(requests.every(r => r.url.pathname === "/ping"));
+  mode = "Game";
+  assert.equal((await invoke("cs2_game_state")).cityLoaded, true);
+  assert.equal(requests.at(-1).url.pathname, "/state");
+});
+
+test("a busy rejection before submission can be retried, but validation and uncertain outcomes cannot", async t => {
+  const replies = [
+    [409, { error: "another build operation is in progress, retry shortly" }],
+    [200, { placed: true }],
+    [409, { error: "OverlapExisting" }],
+    [503, { error: "outcome unknown" }],
+  ];
+  const { client, requests } = await openBridge(t, () => replies.shift() ?? [500, {}]);
+  const place = () => client.callTool({ name: "cs2_place_prop",
+    arguments: { prefab: "GardenBench01", x: 4, z: -3, rotation: -22.5 } });
+  assert.ok(!(await place()).isError);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].method, "POST");
+  assert.equal(requests[0].url.pathname, "/build/prop");
+  assert.equal(requests[0].url.searchParams.get("rotation"), "-22.5");
+  assert.equal(requests[1].url.href, requests[0].url.href);
+  assert.equal((await place()).isError, true);
+  assert.equal((await place()).isError, true);
+  assert.equal(requests.length, 4);
+});
 
 test("ground props have their own search category and validated placement", async t => {
   const { client, requests } = await openBridge(t);

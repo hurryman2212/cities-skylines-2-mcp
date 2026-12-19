@@ -62,6 +62,7 @@ namespace CS2MCP
         private float2 m_PendingElevations;
         private quaternion m_PendingRotation;
         private BridgeRequest m_PendingRequest;
+        private BridgeResponse m_ApplyResult;
         private ToolBaseSystem m_PreviousTool;
         private Quad3 m_PendingZoneQuad;
         private ZoningFlags m_PendingZoningFlags;
@@ -253,6 +254,7 @@ namespace CS2MCP
 
         private void Activate()
         {
+            m_ApplyResult = null;
             m_Stage = Stage.CreateDefinitions;
             requireZones = m_PendingKind == OperationKind.Zone;
             m_PreviousTool = m_ToolSystem.activeTool;
@@ -299,21 +301,23 @@ namespace CS2MCP
                         if (GetAllowApply())
                         {
                             applyMode = ApplyMode.Apply;
-                            CompletePending(BuildSuccessResponse());
+                            m_ApplyResult = BuildSuccessResponse();
                         }
                         else
                         {
                             applyMode = ApplyMode.Clear;
-                            CompletePending(BridgeResponse.Error(409,
+                            m_ApplyResult = BridgeResponse.Error(409,
                                 "operation blocked by game validation (overlap, water, steep terrain, protected entity...); " +
-                                "try a different position or target"));
+                                "try a different position or target");
                         }
                         m_Stage = Stage.Finish;
                         break;
 
                     case Stage.Finish:
                         applyMode = ApplyMode.None;
+                        BridgeRequest finished = m_PendingRequest;
                         Deactivate();
+                        finished?.Complete(m_ApplyResult);
                         break;
 
                     default:

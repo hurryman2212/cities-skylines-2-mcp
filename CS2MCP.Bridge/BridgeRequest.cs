@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 
@@ -21,6 +22,13 @@ namespace CS2MCP
         public string Host;
         public string Origin;
         public string Token;
+        internal int Generation;
+        private int m_Claim;
+        // Only queued HTTP operations can be cancelled. Never retry an operation
+        // that has been handed to a native tool and may already be committed.
+        internal bool Claim() => Interlocked.CompareExchange(ref m_Claim, 1, 0) == 0;
+        internal bool CancelQueued() => Interlocked.CompareExchange(ref m_Claim, 2, 0) == 0;
+        internal bool Cancelled => Volatile.Read(ref m_Claim) == 2;
 
         private readonly TaskCompletionSource<BridgeResponse> m_Completion =
             new TaskCompletionSource<BridgeResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
