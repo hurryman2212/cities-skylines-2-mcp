@@ -272,23 +272,10 @@ namespace CS2MCP
             }
 
             bool hasCenter = request.TryGetFloat("x", out float x) & request.TryGetFloat("z", out float z);
-            float radius = request.TryGetFloat("radius", out float rawRadius) ? math.max(rawRadius, 8f) : float.MaxValue;
+            float radius = request.TryGetFloat("radius", out float rawRadius) ? math.max(rawRadius, 1f) : float.MaxValue;
             float2 center = new float2(x, z);
 
-            // zone type index -> prefab name
-            var zoneNames = new Dictionary<ushort, string>();
-            PrefabSystem prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
-            using (NativeArray<Entity> zonePrefabs = ZonePrefabQuery.ToEntityArray(Allocator.Temp))
-            {
-                foreach (Entity entity in zonePrefabs)
-                {
-                    PrefabBase prefab = prefabSystem.GetPrefab<PrefabBase>(entity);
-                    if (prefab != null)
-                    {
-                        zoneNames[EntityManager.GetComponentData<ZoneData>(entity).m_ZoneType.m_Index] = prefab.name;
-                    }
-                }
-            }
+            var zoneNames = GetZoneNames();
 
             var byZone = new Dictionary<string, int[]>(); // name -> [cells, occupied]
             int totalVisible = 0;
@@ -310,7 +297,7 @@ namespace CS2MCP
                     for (int i = 0; i < cells.Length; i++)
                     {
                         Cell cell = cells[i];
-                        if ((cell.m_State & CellFlags.Visible) == 0)
+                        if (!IsPrimaryZoneCell(cell.m_State))
                         {
                             continue;
                         }

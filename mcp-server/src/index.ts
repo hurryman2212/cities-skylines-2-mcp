@@ -808,8 +808,8 @@ server.registerTool(
   {
     title: "Read current zoning",
     description:
-      "Summary of painted zones: cells per zone type with occupied/empty split, whole-city or within a " +
-      "radius. Empty zoned cells are where buildings will grow.",
+      "Count each visible zoning cell once across overlapping road grids, with occupied/empty counts per zone. " +
+      "Use cs2_zoning_cells for the underlying block, flags and road directions.",
     inputSchema: {
       x: z.number().optional().describe("Center X for area filter"),
       z: z.number().optional().describe("Center Z for area filter"),
@@ -823,6 +823,40 @@ server.registerTool(
     if (radius !== undefined) params.set("radius", String(radius));
     try {
       return jsonResult(await bridgeJson(`/city/zoning?${bridgeQueryString(params)}`, 20_000));
+    } catch (err) {
+      return errorResult(err);
+    }
+  },
+);
+
+server.registerTool(
+  "cs2_zoning_cells",
+  {
+    title: "Inspect zoning cells and road frontage",
+    description: "Read exact cell centers, zoning, occupancy, block IDs, raw flags and road frontage. " +
+      "Use cells[].blockId to look up the block direction and valid area in blocks. " +
+      "includeOverlaps also shows shared copies and invisible or blocked positions. " +
+      "Only counted=true contributes to cs2_zoning. Follow nextOffset to page through a large result.",
+    annotations: { readOnlyHint: true },
+    inputSchema: {
+      x: z.number().finite().min(-7168).max(7168),
+      z: z.number().finite().min(-7168).max(7168),
+      radius: z.number().finite().min(1).max(256).optional().describe("Radius in meters (default 32)"),
+      includeOverlaps: z.boolean().optional(),
+      limit: z.number().int().min(1).max(256).optional().describe("Maximum records per page (default 64)"),
+      offset: z.number().int().min(0).max(2147483647).optional(),
+    },
+  },
+  async args => {
+    const params = new URLSearchParams({ detail: "true" });
+    for (const [key, value] of Object.entries(args)) {
+      if (value !== undefined) params.set(key, String(value));
+    }
+    try {
+      const data = await bridgeJson(`/city/zoning/cells?${params}`);
+      if (!data || typeof data !== "object" || !("uniqueVisible" in data))
+        throw new BridgeError("This bridge does not support detailed zoning cells");
+      return jsonResult(data);
     } catch (err) {
       return errorResult(err);
     }

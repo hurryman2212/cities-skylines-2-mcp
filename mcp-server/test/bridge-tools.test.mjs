@@ -84,6 +84,23 @@ test("ground props have their own search category and validated placement", asyn
   assert.equal(requests.length, 1);
 });
 
+test("cell details include pagination and can request overlapping records", async t => {
+  const { client, requests } = await openBridge(t, () => [200, { uniqueVisible: 12, matched: 48, cells: [] }]);
+  const args = { x: -1236, z: -3740, radius: 13, includeOverlaps: true, limit: 10, offset: 20 };
+  const result = await client.callTool({ name: "cs2_zoning_cells", arguments: args });
+  assert.ok(!result.isError);
+  assert.equal(requests[0].method, "GET");
+  assert.equal(requests[0].url.pathname, "/city/zoning/cells");
+  const p = requests[0].url.searchParams;
+  assert.equal(p.get("detail"), "true");
+  for (const [k, v] of Object.entries(args)) assert.equal(p.get(k), String(v));
+  for (const value of [{ limit: 0 }, { radius: 3000 }, { offset: -1 }]) {
+    const invalid = await client.callTool({ name: "cs2_zoning_cells", arguments: { ...args, ...value } });
+    assert.equal(invalid.isError, true);
+  }
+  assert.equal(requests.length, 1);
+});
+
 test("save completion, busy queue and IO failures do not trigger duplicate saves", async t => {
   const responses = [
     [200, { saved: true, saving: false, name: "Test City" }],
