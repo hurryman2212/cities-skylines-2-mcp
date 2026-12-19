@@ -557,6 +557,9 @@ namespace CS2MCP
             bool staged = (bool)PmProjectApi.Call(PmProjectApi.TypeOf(mod, "Core.Build.PlanWork"), "IsStaged", plan);
             bool empty = (bool)PmProjectApi.Call(PmProjectApi.TypeOf(mod, "Core.Tool.PlanVerdict"), "Empty", plan);
             var layers = PmProjectApi.Items(plan, "Layers").ToList();
+            bool generated = layers.Any(layer => PmProjectApi.Read(layer, "Development") != null ||
+                (PmProjectApi.Read(layer, "Developments") is ICollection plans && plans.Count > 0));
+            bool? generatorAvailable = generated ? PmGeneratorAvailable(mod) : null;
             // Native rules can skip an enabled layer (for example when no
             // matching region was generated). Report what the planner used.
             var plannedLayers = layers.GroupBy(layer => PmProjectApi.Text(layer, "GeneratorId"))
@@ -587,6 +590,8 @@ namespace CS2MCP
             string blocked = PmProjectBlocker(errors, empty, affordable, replaceGroup > 0 && staged, changes, allowChanges);
             var parkStats = PmParkPreview(mod, recipe, plan, area);
             if (errors && issues.Length != 0) blocked += " (" + issues[0].key + ")";
+            if (generatorAvailable == false)
+                blocked = "Placemaker's building generator is unavailable. Check its Windows Node.js runtime (node.exe) and Generator/build.js";
             if (!dryRun && blocked != null) return BridgeResponse.Error(409, blocked);
             if (!dryRun)
             {
@@ -600,12 +605,13 @@ namespace CS2MCP
                 PmProjectApi.Set(submission, "CustomName", customName ?? "");
                 if (!(bool)PmProjectApi.Call(build, "Start", submission))
                     return BridgeResponse.Error(409, "Placemaker refused the build. Check its job status");
+                if (generated) m_GeneratedBuildingsPending = true;
             }
             return BridgeResponse.Json(new
             {
                 type, recipe = PmProjectApi.Text(recipe, "Id"), seed = PmProjectApi.Read(root, "Seed"),
                 settings = settingsEcho, markers, picks, touchTargets, squareMeters = area, layers = layers.Count,
-                plannedLayers, totals, issues, parkStats,
+                plannedLayers, totals, issues, parkStats, generated, generatorAvailable,
                 staged, cost, upkeep = PmProjectApi.Read(estimate, "Upkeep"), affordable,
                 removalWarning = staged ? "This staged project can leave standalone buildings or roads after group removal."
                     : totals["Nets"] > 0 ? "Connecting new networks can split streets. Removing the group may leave those splits."

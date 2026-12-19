@@ -41,6 +41,12 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
   }
 
   const read = { readOnlyHint: true };
+  tools.push(server.registerTool("cs2_placemaker_sync_buildings", {
+    description: "After a staged house project, check for new Placemaker buildings whose saved IDs are missing from " +
+      "the game's session index. Set dryRun=false before reloading to register only verified IDs. No save file is edited.",
+    inputSchema: { dryRun },
+  }, ({ dryRun = true }) => call("/build/placemaker/sync", { dryRun })));
+
   tools.push(server.registerTool("cs2_placemaker_assets", {
     description: "List Placemaker asset categories and counts. Supply a category to search its available IDs and tags.",
     inputSchema: { category: id.optional(), query: id.optional(), ...page }, annotations: read,
@@ -59,7 +65,7 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
   tools.push(server.registerTool("cs2_placemaker_project", {
     description: "Plan or build a Placemaker project inside a polygon. Choose one type or recipe. Review the plan " +
       "and plannedLayers before submission. Connections can split roads even after removal. Poll cs2_placemaker_job " +
-      "to confirm completion.",
+      "to confirm completion. Run cs2_placemaker_sync_buildings after generating houses and before reloading.",
     inputSchema: {
       type: id.optional(), recipe: id.optional(), points: polygon.optional(), preset: id.optional(),
       parkStats: parkStats.optional(),

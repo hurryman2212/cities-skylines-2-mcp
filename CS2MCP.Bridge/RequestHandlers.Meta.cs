@@ -165,6 +165,7 @@ namespace CS2MCP
             {
                 return BridgeResponse.Error(503, "menu system unavailable");
             }
+            PmBeforeSave();
             _ = CompleteSaveAsync(request, name, Colossal.TaskManager.instance.EnqueueTask, async () =>
             {
                 var saveInfo = menu.GetSaveInfo(autoSave: false);

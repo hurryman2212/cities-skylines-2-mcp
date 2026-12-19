@@ -100,6 +100,7 @@ namespace CS2MCP
                 if (problem != null) return BridgeResponse.Error(400, problem);
                 switch (request.Path)
                 {
+                    case "/build/placemaker/sync": return PmSyncBuildings(request, mod);
                     case "/placemaker/design":
                     case "/build/placemaker/design": return PlacemakerDesign(request, mod);
                     case "/placemaker/material":
