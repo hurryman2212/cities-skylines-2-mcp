@@ -40,5 +40,15 @@ export function registerPlatter(server: Parameters<Extension>[0], call: BridgeCa
       "are in cells. The optional zone must match Platter's current pre-zone. Verify the result with cs2_platter_parcels.",
     inputSchema: { x: coord, z: coord, width, depth, rotation: z.number().finite().optional(), zone: zone.optional(), dryRun },
   }, ({ dryRun = true, ...args }) => call("/build/platter/place", { ...args, dryRun })));
+
+  native.push(server.registerTool("cs2_platter_edit", {
+    description: "Change one empty parcel's zone or remove the parcel. Use a current parcel ID from cs2_platter_parcels. " +
+      "Set zone to None to clear zoning and keep the parcel. Refuses occupied parcels.",
+    inputSchema: { action: z.enum(["zone", "remove"]), parcel: ref, zone: zone.optional(), dryRun },
+    annotations: { destructiveHint: true },
+  }, ({ dryRun = true, ...args }) => {
+    if ((args.action === "zone") !== !!args.zone) return error(new Error("Only zone requires a zone name"));
+    return call("/build/platter/edit", { ...args, dryRun });
+  }));
   return { native };
 }

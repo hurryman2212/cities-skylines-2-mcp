@@ -59,6 +59,7 @@ namespace CS2MCP
             switch (request.Path)
             {
                 case "/platter/parcels": return PlatterParcels(request, platter);
+                case "/build/platter/edit": return PlatterEdit(request, platter);
                 case "/platter/sizes":
                 case "/build/platter/place": return PlatterPlacement(request, platter);
                 default: return BridgeResponse.Error(404, "unknown Platter operation");

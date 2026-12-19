@@ -46,7 +46,7 @@ test("Platter tools follow the native mod independently of the Placemaker adapte
   ]) {
     const tools = await set(status);
     assert.equal(tools.includes("cs2_placemaker_project"), pm);
-    for (const name of ["parcels", "sizes", "place"])
+    for (const name of ["parcels", "sizes", "place", "edit"])
       assert.equal(tools.includes("cs2_platter_" + name), native);
     assert.equal(tools.includes("cs2_platter_lots"), false);
     if (!native) assert.ok((await run("place", { x: 0, z: 0, width: 3, depth: 4, dryRun: false })).isError);
@@ -68,9 +68,15 @@ test("parcel lookup and placement preserve rotation, IDs, names and preview defa
   assert.equal(requests[2].url.pathname, "/build/platter/place");
   assert.equal(requests[2].url.searchParams.get("rotation"), "-36.5");
   assert.equal(requests[2].url.searchParams.get("dryRun"), "true");
+  await run("edit", { parcel: "123:7", action: "zone", zone: "None" });
+  assert.equal(requests[3].url.searchParams.get("dryRun"), "true");
+  await run("edit", { parcel: "123:7", action: "remove", dryRun: false });
+  assert.equal(requests[4].url.searchParams.get("dryRun"), "false");
   for (const [name, args] of [
     ["place", { ...pose, width: 9 }], ["place", { ...pose, depth: 1 }],
     ["parcels", { points, x: 1, z: 1 }], ["parcels", { radius: 5 }],
+    ["edit", { parcel: "1:0", action: "remove" }], ["edit", { parcel: "2:1", action: "zone" }],
+    ["edit", { parcel: "2:1", action: "remove", zone: "None" }],
   ]) assert.ok((await run(name, args)).isError);
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 5);
 });
