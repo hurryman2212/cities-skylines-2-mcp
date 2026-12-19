@@ -4,6 +4,9 @@ Call `cs2_ping` after loading a city. The bridge checks the live Platter mod,
 parcel search system, prefab selector and zoning cache on the game thread. There
 is no dependency on Platter at build time.
 
+See [mod controls](mod-controls.md) for growth, overlays, snapping, parcel
+selection, keyboard shortcuts and cleanup.
+
 - `platter` enables parcel lookup, size checks, individual placement and edits.
 - `platterLots` also requires Placemaker to recognize Platter. It enables
   automatic lots, the Platter recipe and the `usePlatter` zoning option.

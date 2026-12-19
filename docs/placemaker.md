@@ -9,6 +9,9 @@ tool list if your client caches it. The server also checks periodically and
 sends a tool list change notification. The bridge rechecks availability before
 every operation.
 
+See [mod controls](mod-controls.md) for the live editor, Outgrow, Studio,
+keyboard shortcuts, settings and backups.
+
 ## Build a project
 
 1. Find an ID with `cs2_placemaker_recipes`. Inspect its generator with
