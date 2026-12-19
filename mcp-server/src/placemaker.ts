@@ -8,6 +8,7 @@ import { registerPlacemakerImages } from "./placemaker-images.js";
 import { registerPlacemakerOptions, parkStats } from "./placemaker-options.js";
 import { registerPlacemakerPalettes } from "./placemaker-palettes.js";
 import { registerPlatter } from "./platter.js";
+import { registerModBindings } from "./mod-bindings.js";
 import { registerPlatterControls } from "./platter-controls.js";
 import { registerPlacemakerSettings } from "./placemaker-settings.js";
 
@@ -200,6 +201,8 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
   // The C# gate is authoritative. Keep discovery in sync even when a city is
   // loaded or the game restarts during a long-lived MCP session.
   const { native, lots: platterTool } = registerPlatter(server, call, error);
+  native.push(...registerModBindings("platter", server, bridgeJson, json, error));
+  tools.push(...registerModBindings("placemaker", server, bridgeJson, json, error));
   native.push(...registerPlatterControls(server, bridgeJson, json, error));
   tools.push(...registerPlacemakerSettings(server, bridgeJson, json, error));
   for (const tool of [...tools, ...native, platterTool]) tool.enabled = false;

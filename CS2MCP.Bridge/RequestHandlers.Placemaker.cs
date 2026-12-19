@@ -111,6 +111,8 @@ namespace CS2MCP
                 if (problem != null) return BridgeResponse.Error(400, problem);
                 switch (request.Path)
                 {
+                    case "/placemaker/bindings":
+                    case "/build/placemaker/bindings": return ModBindings(request, mod);
                     case "/placemaker/settings":
                     case "/build/placemaker/settings": return PlacemakerSettings(request, mod);
                     case "/placemaker/images": return PmListImages(request, mod);
