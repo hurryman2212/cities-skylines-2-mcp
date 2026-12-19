@@ -44,6 +44,39 @@ namespace CS2MCP
             };
         }
 
+        private sealed class AuditRow
+        {
+            public string Reason;
+            public int Count;
+            public Dictionary<string, int> ByKind = new Dictionary<string, int>();
+            public Dictionary<string, int> ByPrefab = new Dictionary<string, int>();
+            public List<float3> Positions = new List<float3>();
+        }
+
+        private sealed class Audit
+        {
+            public int Planned = 359, Built = 284;
+            public int LeftOut => 75;
+            public int Kept => 96;
+            public List<AuditRow> Reasons = new List<AuditRow>();
+            public List<AuditRow> Rows() => Reasons;
+        }
+
+        private sealed class ParkRecord
+        {
+            public ParkRecord GetRecord(int id) => id == 5 ? this : null;
+            public ParkRecord ParkStats;
+            public ParkRecord Settings;
+            public int Kind = 1, LeisureType = 2;
+            public bool KeepVanilla = true;
+            public bool Enabled => false;
+            public Dictionary<string, double> Overrides = new Dictionary<string, double>
+                { ["attractiveness"] = 150, ["enabled"] = 0 };
+            public Dictionary<string, double> Applied = new Dictionary<string, double>
+                { ["attractiveness"] = 20, ["attractiveness.inGame"] = 19, ["companion"] = 1,
+                  ["coverageRange"] = double.NaN, ["unknown"] = 4 };
+        }
+
         public static int Run()
         {
             int checks = 0;
@@ -114,6 +147,39 @@ namespace CS2MCP
             Check((int)status["errorCount"] == 1 && (int)status["errorPositions"][0]["z"] == 3, "error coordinates");
             var settings = RequestHandlers.PmGroupSettings(new Settings());
             Check(settings.Count == 2 && !settings.ContainsKey("internal"), "do not serialize native settings objects");
+            Check(status["audit"].Type == JTokenType.Null, "an unfinished job can have no audit");
+            var audit = new Audit();
+            audit.Reasons.Add(new AuditRow { Reason = "anarchy", Count = 96 });
+            var omissions = new AuditRow { Reason = "declutter", Count = 75 };
+            omissions.ByKind.Add("object", 75);
+            omissions.ByPrefab.Add("Furniture", 75);
+            omissions.Positions.Add(new float3(float.NaN));
+            for (int i = 0; i < 24; i++)
+            {
+                omissions.ByPrefab.Add(new string('x', 200) + i, i);
+                omissions.Positions.Add(new float3(i));
+            }
+            audit.Reasons.Add(omissions);
+            JToken result = Json(RequestHandlers.PmGroupJob(new Job { Audit = audit }))["audit"];
+            Check((int)result["reasonCount"] == 2 && (bool)result["reasons"][0]["kept"]
+                && !(bool)result["reasons"][1]["kept"], "separate kept collisions from omissions");
+            JToken row = result["reasons"][1];
+            Check((string)row["reason"] == "declutter" && (int)row["count"] == 75
+                && (int)row["byKind"][0]["count"] == 75, "use native reason totals");
+            Check((string)row["byPrefab"][0]["name"] == "Furniture" && ((JArray)row["byPrefab"]).Count == 5
+                && ((string)row["byPrefab"][1]["name"]).Length == 128, "bound and sort native breakdowns");
+            Check(((JArray)row["samplePositions"]).Count == 3 && (int)row["samplePositions"][0]["x"] == 0,
+                "only bounded finite sample positions");
+            var recordData = new ParkRecord();
+            Check(RequestHandlers.PmStoredParkStats(recordData, 5) == null, "non-park group");
+            recordData.Settings = recordData.ParkStats = recordData;
+            var park = JObject.FromObject(RequestHandlers.PmStoredParkStats(recordData, 5));
+            Check(!(bool)park["enabled"] && (bool)park["keepVanilla"] &&
+                (int)park["overrides"]["attractiveness"] == 150 && (int)park["applied"]["attractiveness"] == 20,
+                "stored numeric overrides are distinct from applied values and enabled state");
+            Check((int)park["applied"]["companion"] == 1 && (int)park["applied"]["attractiveness.inGame"] == 19
+                && park["applied"]["unknown"] == null && park["applied"]["coverageRange"] == null,
+                "native effect markers only, no unrecognized or nonfinite values");
             return checks;
         }
     }

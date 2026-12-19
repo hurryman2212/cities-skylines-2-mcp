@@ -66,6 +66,7 @@ namespace CS2MCP
                     {
                         case "type": case "recipe": case "preset": case "settings": case "markers": case "touches":
                         case "points": case "layers": case "picks": case "seed": case "dryRun": case "allowChanges":
+                        case "parkStats":
                             break;
                         default: return $"unknown project option '{key}'";
                     }
@@ -182,6 +183,8 @@ namespace CS2MCP
             problem = PmProjectSettings(mod, recipe, input.Settings, out var applied);
             if (problem != null) return BridgeResponse.Error(400, problem);
             problem = PlacemakerLayers(request, mod, recipe, input.Seed);
+            if (problem != null) return BridgeResponse.Error(400, problem);
+            problem = PmParkOptions(request, mod, recipe);
             if (problem != null) return BridgeResponse.Error(400, problem);
 
             object shape = Activator.CreateInstance(PmProjectApi.TypeOf(mod, "Core.AreaShape"));
@@ -582,6 +585,7 @@ namespace CS2MCP
                     state = PmProjectApi.Text(t.target, "State"), touched = PmProjectApi.Text(t.target, "Touched") };
             }).ToArray();
             string blocked = PmProjectBlocker(errors, empty, affordable, replaceGroup > 0 && staged, changes, allowChanges);
+            var parkStats = PmParkPreview(mod, recipe, plan, area);
             if (errors && issues.Length != 0) blocked += " (" + issues[0].key + ")";
             if (!dryRun && blocked != null) return BridgeResponse.Error(409, blocked);
             if (!dryRun)
@@ -601,7 +605,7 @@ namespace CS2MCP
             {
                 type, recipe = PmProjectApi.Text(recipe, "Id"), seed = PmProjectApi.Read(root, "Seed"),
                 settings = settingsEcho, markers, picks, touchTargets, squareMeters = area, layers = layers.Count,
-                plannedLayers, totals, issues,
+                plannedLayers, totals, issues, parkStats,
                 staged, cost, upkeep = PmProjectApi.Read(estimate, "Upkeep"), affordable,
                 removalWarning = staged ? "This staged project can leave standalone buildings or roads after group removal."
                     : totals["Nets"] > 0 ? "Connecting new networks can split streets. Removing the group may leave those splits."

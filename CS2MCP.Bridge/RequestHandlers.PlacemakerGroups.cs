@@ -96,13 +96,71 @@ namespace CS2MCP
                     dropped = PmGroupField<bool>(w, "Dropped"),
                 }).ToArray(),
                 errorPositions = errors?.Take(20).Select(PmGroupPoint).ToArray(),
-                audit = audit == null ? null : new
-                {
-                    planned = PmGroupField<int>(audit, "Planned"), built = PmGroupField<int>(audit, "Built"),
-                    kept = PmGroupProperty<int>(audit, "Kept"), leftOut = PmGroupProperty<int>(audit, "LeftOut"),
-                },
+                audit = audit == null ? null : PmGroupAudit(audit),
                 note = "Current or most recent Placemaker build, including UI builds. At most 20 warnings and error positions are shown.",
             });
+        }
+
+        // Use the native aggregates. A single entry can represent many omitted
+        // objects, and kept collisions are included in built, not leftOut.
+        private static object PmGroupAudit(object audit)
+        {
+            var rows = audit.GetType().GetMethod("Rows", Type.EmptyTypes)?.Invoke(audit, null) as IList;
+            var isKept = audit.GetType().Assembly.GetType("Placemaker.Core.Build.AuditReason")
+                ?.GetMethod("IsKept", new[] { typeof(string) });
+            string Label(string name) => name?.Length > 128 ? name.Substring(0, 128) : name;
+            object Top(object row, string field, int limit) =>
+                PmGroupField<Dictionary<string, int>>(row, field).OrderByDescending(p => p.Value)
+                    .ThenBy(p => p.Key, StringComparer.Ordinal).Take(limit)
+                    .Select(p => new { name = Label(p.Key), count = p.Value }).ToArray();
+            return new
+            {
+                planned = PmGroupField<int>(audit, "Planned"), built = PmGroupField<int>(audit, "Built"),
+                kept = PmGroupProperty<int>(audit, "Kept"), leftOut = PmGroupProperty<int>(audit, "LeftOut"),
+                reasonCount = rows?.Count,
+                reasons = rows?.Cast<object>().Take(20).Select(row =>
+                {
+                    string id = PmGroupField<string>(row, "Reason");
+                    return new
+                    {
+                        reason = Label(id), count = PmGroupField<int>(row, "Count"),
+                        kept = isKept == null ? id == "anarchy" : (bool)isKept.Invoke(null, new object[] { id }),
+                        byKind = Top(row, "ByKind", 8), byPrefab = Top(row, "ByPrefab", 5),
+                        samplePositions = PmGroupField<List<float3>>(row, "Positions")
+                            .Where(p => math.all(math.isfinite(p))).Take(3).Select(PmGroupPoint).ToArray(),
+                    };
+                }).ToArray(),
+            };
+        }
+
+        // Read the stored values after placement. Never return the full record,
+        // which also contains the entire recipe, area and serialized assets.
+        internal static object PmStoredParkStats(object registry, int group)
+        {
+            object record = registry.GetType().GetMethod("GetRecord", new[] { typeof(int) })
+                ?.Invoke(registry, new object[] { group });
+            object stats = record?.GetType().GetField("ParkStats")?.GetValue(record);
+            if (stats == null) return null;
+            object settings = PmGroupField<object>(stats, "Settings");
+            string[] ids = { "attractiveness", "leisure", "coverageRange", "coverageCapacity", "entertainment", "upkeep" };
+            string[] extra = { "visitCapacity", "attractiveness.inGame", "companion", "companion.x", "companion.z", "companion.yaw" };
+            Dictionary<string, double> ReadValues(object source, string field, IEnumerable<string> keys)
+            {
+                var result = new Dictionary<string, double>();
+                var values = PmGroupField<Dictionary<string, double>>(source, field);
+                foreach (string key in keys)
+                    if (values.TryGetValue(key, out double v) && !double.IsInfinity(v) && !double.IsNaN(v))
+                        result[key] = v;
+                return result;
+            }
+            return new
+            {
+                kind = PmGroupField<int>(stats, "Kind"), leisureType = PmGroupField<int>(stats, "LeisureType"),
+                enabled = PmGroupProperty<bool>(settings, "Enabled"), keepVanilla = PmGroupField<bool>(settings, "KeepVanilla"),
+                overrides = ReadValues(settings, "Overrides", ids),
+                applied = ReadValues(stats, "Applied", ids.Concat(extra)),
+                note = "Stored stats may exist even when disabled. A companion value of 1 records placement of a park building.",
+            };
         }
 
         private bool PmGroupRecord(object registry, int group, out Entity record)
@@ -167,6 +225,7 @@ namespace CS2MCP
             return BridgeResponse.Json(new
             {
                 group, record = PmGroupId(record), summary = PmGroupSummary(registry, build, info, group, record),
+                parkStats = PmStoredParkStats(registry, group),
                 layer = root == null ? null : PmGroupField<string>(root, "Layer"),
                 seed = root == null ? null : (uint?)PmGroupField<uint>(root, "Seed"),
                 settings = root == null ? null : PmGroupSettings(PmGroupField<object>(root, "Settings")),

@@ -2,6 +2,7 @@ import type { RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Extension } from "./extensions.js";
 import { registerPlacemakerDesign } from "./placemaker-design.js";
+import { registerPlacemakerOptions, parkStats } from "./placemaker-options.js";
 
 const coord = z.number().finite().min(-7168).max(7168);
 const polygon = z.array(z.object({ x: coord, z: coord })).min(3).max(64)
@@ -59,6 +60,7 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
       "to confirm completion.",
     inputSchema: {
       type: id.optional(), recipe: id.optional(), points: polygon.optional(), preset: id.optional(),
+      parkStats: parkStats.optional(),
       picks: z.array(z.object({ road: ref, t: z.number().min(0).max(1).optional() })).min(1).max(6).optional()
         .describe("For an intersection, select existing roads and optional curve fractions instead of points."),
       layers: z.array(z.object({
@@ -164,6 +166,7 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
     { ...args, points: outline(points), roads: roads?.join(","), dryRun })));
 
   tools.push(...registerPlacemakerDesign(server, bridgeJson, json, error));
+  tools.push(...registerPlacemakerOptions(server, bridgeJson, json, error));
 
   // The C# gate is authoritative. Keep discovery in sync even when a city is
   // loaded or the game restarts during a long-lived MCP session.
