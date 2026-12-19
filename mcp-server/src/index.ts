@@ -997,8 +997,8 @@ server.registerTool(
   {
     title: "Save the game",
     description:
-      "Trigger a manual save (asynchronous). Use before large construction batches as a safety net. " +
-      "Default name is timestamped 'CS2MCP ...'.",
+      "Save through the game's shared save/load queue. A busy queue rejects the request. " +
+      "Only saved=true confirms completion. If the request times out, check the save list before retrying.",
     inputSchema: {
       name: z.string().optional().describe("Save name (default: timestamped)"),
     },

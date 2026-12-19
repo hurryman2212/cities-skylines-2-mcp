@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Game.Areas;
 using Game.Prefabs;
 using Game.SceneFlow;
@@ -164,19 +165,48 @@ namespace CS2MCP
             {
                 return BridgeResponse.Error(503, "menu system unavailable");
             }
-            var saveInfo = menu.GetSaveInfo(autoSave: false);
-            // The save pipeline requires a preview texture (null crashes it) —
-            // capture one exactly like AutoSaveSystem does.
-            UnityEngine.RenderTexture preview = Game.UI.ScreenCaptureHelper.CreateRenderTarget("PreviewSaveGame-CS2MCP", 680, 383);
-            Game.UI.ScreenCaptureHelper.CaptureScreenshot(UnityEngine.Camera.main, preview, new MenuHelpers.SaveGamePreviewSettings());
-            _ = GameManager.instance.Save(name, saveInfo, Colossal.IO.AssetDatabase.AssetDatabase.user, preview);
-
-            return BridgeResponse.Json(new
+            _ = CompleteSaveAsync(request, name, Colossal.TaskManager.instance.EnqueueTask, async () =>
             {
-                saving = true,
-                name,
-                note = "save runs asynchronously; it appears in the game's load menu when finished",
+                var saveInfo = menu.GetSaveInfo(autoSave: false);
+                var preview = Game.UI.ScreenCaptureHelper.CreateRenderTarget("PreviewSaveGame-CS2MCP", 680, 383);
+                try
+                {
+                    Game.UI.ScreenCaptureHelper.CaptureScreenshot(UnityEngine.Camera.main, preview, new MenuHelpers.SaveGamePreviewSettings());
+                    return await GameManager.instance.Save(name, saveInfo, Colossal.IO.AssetDatabase.AssetDatabase.user, preview);
+                }
+                finally
+                {
+                    UnityEngine.Object.Destroy(preview);
+                }
             });
+            return null; // Complete the HTTP request only when the game reports the outcome.
+        }
+
+        internal static async Task CompleteSaveAsync(BridgeRequest request, string name,
+            Func<string, Func<Task>, int, Task> enqueue, Func<Task<bool>> save)
+        {
+            // Match AutoSaveSystem and MenuUISystem. At cap 1 a busy queue
+            // completes without calling the delegate, and it swallows exceptions.
+            bool? saved = null;
+            Exception failure = null;
+            try
+            {
+                await enqueue("SaveLoadGame", async () =>
+                {
+                    try { saved = await save(); }
+                    catch (Exception ex) { failure = ex; }
+                }, 1);
+            }
+            catch (Exception ex) { failure = ex; }
+
+            if (failure != null)
+                request.Complete(BridgeResponse.Error(500, $"save failed ({failure.GetType().Name}); check the save list before retrying"));
+            else if (!saved.HasValue)
+                request.Complete(BridgeResponse.Error(409, "save/load already in progress; no save was started"));
+            else if (!saved.Value)
+                request.Complete(BridgeResponse.Error(500, "the game reported that saving failed"));
+            else
+                request.Complete(BridgeResponse.Json(new { saved = true, saving = false, name }));
         }
 
         private BridgeResponse GetTilesInfo()

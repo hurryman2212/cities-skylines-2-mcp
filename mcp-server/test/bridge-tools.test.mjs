@@ -74,6 +74,26 @@ test("ground props have their own search category and validated placement", asyn
   assert.equal(requests.length, 1);
 });
 
+test("save completion, busy queue and IO failures do not trigger duplicate saves", async t => {
+  const responses = [
+    [200, { saved: true, saving: false, name: "Test City" }],
+    [409, { error: "save/load already in progress; no save was started" }],
+    [500, { error: "save failed (IOException)" }],
+  ];
+  const { client, requests } = await openBridge(t, () => responses.shift() ?? [500, {}]);
+  const save = () => client.callTool({ name: "cs2_save_game", arguments: { name: "Test City" } });
+  const result = JSON.parse((await save()).content[0].text);
+  assert.ok(result.saved && !result.saving);
+  assert.match((await save()).content[0].text, /no save was started/);
+  assert.match((await save()).content[0].text, /IOException/);
+  assert.equal(requests.length, 3);
+  for (const { url, method } of requests) {
+    assert.equal(url.pathname, "/game/save");
+    assert.equal(url.searchParams.get("name"), "Test City");
+    assert.equal(method, "POST");
+  }
+});
+
 test("zoning tools validate and forward rectangle, square and overwrite options", async (t) => {
   const { client, requests } = await openBridge(t);
   const rectangle = await client.callTool({ name: "cs2_zone_area", arguments: {
