@@ -31,12 +31,16 @@ function isMutatingPath(path: string): boolean {
   );
 }
 
-async function bridgeFetch(path: string, timeoutMs: number): Promise<Response> {
+async function bridgeFetch(path: string, timeoutMs: number, body?: string): Promise<Response> {
   const route = path.split("?", 1)[0];
   try {
     return await fetch(`${BRIDGE_URL}${path}`, {
       method: isMutatingPath(route) ? "POST" : "GET",
-      headers: BRIDGE_TOKEN ? { "X-CS2MCP-Token": BRIDGE_TOKEN } : {},
+      headers: {
+        ...(BRIDGE_TOKEN ? { "X-CS2MCP-Token": BRIDGE_TOKEN } : {}),
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      },
+      body,
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
@@ -47,12 +51,14 @@ async function bridgeFetch(path: string, timeoutMs: number): Promise<Response> {
   }
 }
 
-async function bridgeJson(path: string, timeoutMs = 12_000): Promise<unknown> {
+async function bridgeJson(path: string, timeoutMs = 12_000, body?: string): Promise<unknown> {
+  if (body !== undefined && Buffer.byteLength(body, "utf8") > 1024 * 1024)
+    throw new BridgeError("The JSON request exceeds the bridge limit of 1 MiB");
   const deadline = Date.now() + timeoutMs;
   for (let attempt = 0; ; attempt++) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw new BridgeError("Bridge request deadline exceeded");
-    const res = await bridgeFetch(path, remaining);
+    const res = await bridgeFetch(path, remaining, body);
     // Older bridges reply during Apply. Retry only an explicit pre-submission
     // rejection, never a network failure, an interrupted job or a validation error.
     if (res.status === 409 && path.startsWith("/build/") && attempt < 4) {

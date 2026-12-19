@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using Game.Modding;
 using Game.SceneFlow;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace CS2MCP
 {
@@ -49,6 +53,39 @@ namespace CS2MCP
                 && mod.GetType("Placemaker.Game.IAssetCatalog")?.GetProperty("Ready")?.GetValue(assets) is true;
         }
 
+        // Large tool calls carry the entire query as a flat string map. Do
+        // not merge transports, coerce JSON values, or default a missing mode.
+        internal static string PmReadPayload(BridgeRequest request)
+        {
+            if (request.Path != "/build/placemaker/project" && request.Path != "/build/placemaker/group"
+                && request.Path != "/build/placemaker/studio" && request.Path != "/build/placemaker/outgrow")
+                return null;
+            if (request.Method != "POST") return "Placemaker changes require POST";
+            if (string.IsNullOrEmpty(request.Body))
+                return request.Query.Count == 0 ? "missing Placemaker arguments" : null;
+            if (request.Query.Count != 0) return "use either query parameters or a JSON body";
+            var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using var reader = new JsonTextReader(new StringReader(request.Body))
+                    { DateParseHandling = DateParseHandling.None, MaxDepth = 2 };
+                var payload = JObject.Load(reader, new JsonLoadSettings
+                    { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+                if (reader.Read()) return "unexpected trailing payload";
+                foreach (var p in payload.Properties())
+                {
+                    if (p.Value.Type != JTokenType.String || fields.ContainsKey(p.Name) || string.IsNullOrWhiteSpace(p.Name))
+                        return "expected unique string-valued Placemaker arguments";
+                    fields.Add(p.Name, (string)p.Value);
+                }
+            }
+            catch (JsonException) { return "invalid Placemaker argument payload"; }
+            if (fields.Count < 2 || !fields.TryGetValue("dryRun", out string mode) || (mode != "true" && mode != "false"))
+                return "missing arguments or invalid dryRun in Placemaker payload";
+            request.Query = fields;
+            return null;
+        }
+
         private BridgeResponse HandlePlacemaker(BridgeRequest request)
         {
             bool status = request.Path == "/placemaker/status";
@@ -59,6 +96,8 @@ namespace CS2MCP
                     return BridgeResponse.Json(new { active = mod != null, version = mod?.GetName().Version?.ToString() });
                 if (mod == null)
                     return BridgeResponse.Error(409, "Placemaker is inactive or not ready in this city");
+                string problem = PmReadPayload(request);
+                if (problem != null) return BridgeResponse.Error(400, problem);
                 switch (request.Path)
                 {
                     case "/placemaker/studio":

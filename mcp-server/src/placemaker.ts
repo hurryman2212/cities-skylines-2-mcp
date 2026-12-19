@@ -24,6 +24,12 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
     }
     const query = params.size ? "?" + params.toString().replace(/\+/g, "%20") : "";
     try {
+      // The bridge caps the complete HTTP headers at 16 KiB. Keep the same
+      // serialized field values, including dryRun, in a single POST body.
+      if (route.startsWith("/build/placemaker/") && route.length + query.length > 8192) {
+        const body = JSON.stringify(Object.fromEntries(params));
+        return json(await bridgeJson(route, 20_000, body));
+      }
       return json(await bridgeJson(route + query, 20_000));
     } catch (err) {
       return error(err);
