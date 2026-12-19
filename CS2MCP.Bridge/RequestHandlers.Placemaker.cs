@@ -61,6 +61,8 @@ namespace CS2MCP
                     return BridgeResponse.Error(409, "Placemaker is inactive or not ready in this city");
                 switch (request.Path)
                 {
+                    case "/placemaker/studio":
+                    case "/build/placemaker/studio": return PlacemakerStudio(request, mod);
                     case "/placemaker/assets": return PlacemakerAssets(request, mod);
                     case "/placemaker/recipes": return PlacemakerRecipes(request, mod);
                     case "/placemaker/outgrow":

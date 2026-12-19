@@ -68,6 +68,34 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
     return call("/build/placemaker/outgrow", { ...args, lots: lots?.join(","), dryRun });
   }));
 
+  tools.push(server.registerTool("cs2_placemaker_materials", {
+    description: "List Placemaker Studio paints, blends and decals. Check which undo/redo stamp is current.",
+    inputSchema: {
+      category: z.enum(["paint", "blend", "decal", "all"]).optional(), query: id.optional(),
+      offset: page.offset, limit: z.number().int().min(1).max(100).optional(),
+    }, annotations: read,
+  }, args => call("/placemaker/studio", args)));
+
+  tools.push(server.registerTool("cs2_placemaker_studio", {
+    description: "Use Placemaker Studio. Supply paint and points for a polygon or brush stroke. Erase only the specified " +
+      "paint along a stroke. Ground span up to 512 m. For roads select exact segment IDs and a plain paint. " +
+      "For decals supply decal, x and z. Undo/redo require " +
+      "the current corresponding stamp from cs2_placemaker_materials. Decal Maker has separate undoDecal and " +
+      "redoDecal actions with makerUndoStamp and makerRedoStamp.",
+    inputSchema: {
+      action: z.enum(["polygon", "stroke", "erase", "road", "eraseRoad", "decal", "undo", "redo", "undoDecal", "redoDecal"]),
+      paint: id.optional(), points: z.array(z.object({ x: coord, z: coord })).min(1).max(64).optional(),
+      size: z.number().min(1).max(100).optional(),
+      shape: z.enum(["round", "square", "noise", "splatter", "streaks"]).optional(),
+      angle: z.number().finite().optional(), softness: z.number().min(0).max(1).optional(),
+      strength: z.number().min(0.01).max(1).optional(),
+      roads: z.array(ref).min(1).max(32).optional(), part: z.enum(["roadway", "sidewalks"]).optional(),
+      decal: id.optional(), x: coord.optional(), z: coord.optional(), rotation: z.number().finite().optional(),
+      scale: z.number().min(0.05).max(20).optional(), stamp: z.number().int().positive().optional(), dryRun,
+    },
+  }, ({ points, roads, dryRun = true, ...args }) => call("/build/placemaker/studio",
+    { ...args, points: outline(points), roads: roads?.join(","), dryRun })));
+
 
   // The C# gate is authoritative. Keep discovery in sync even when a city is
   // loaded or the game restarts during a long-lived MCP session.
