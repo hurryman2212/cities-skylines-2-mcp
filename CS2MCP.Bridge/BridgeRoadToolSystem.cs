@@ -388,26 +388,67 @@ namespace CS2MCP
                     });
                 }
             }
+            bool highVoltage = EntityManager.GetComponentData<NetData>(m_PendingPrefabEntity).m_RequiredLayers == Layer.PowerlineHigh;
+            Entity startNode = FindBuiltNode(m_BuildStart, nodes, highVoltage);
+            Entity endNode = FindBuiltNode(m_BuildEnd, nodes, highVoltage);
+            if (highVoltage && !HasPowerLinePath(nodes, startNode, endNode))
+            {
+                return BridgeResponse.Error(500, "High-voltage line applied but the connection could not be verified. " +
+                    "Inspect cs2_road_graph with allNets=true before retrying.");
+            }
             return BridgeResponse.Json(new
             {
                 built = true,
                 prefab = m_PendingPrefab != null ? m_PendingPrefab.name : null,
                 segments,
-                start = DescribeBuiltEnd(m_BuildStart, nodes),
-                end = DescribeBuiltEnd(m_BuildEnd, nodes),
-                note = "built through the game's road tool pipeline with snapped ends (validated by the game); " +
-                       "segmentsAtJunction > 1 means the end is joined to the existing network.",
+                start = DescribeBuiltEnd(m_BuildStart, startNode, highVoltage),
+                end = DescribeBuiltEnd(m_BuildEnd, endNode, highVoltage),
+                note = highVoltage
+                    ? "Verified the line between the endpoints. A newly connected transformer terminal may have just one segment."
+                    : "built through the game's road tool pipeline with snapped ends (validated by the game); " +
+                      "segmentsAtJunction > 1 means the end is joined to the existing network.",
             });
         }
 
-        private object DescribeBuiltEnd(BuildEnd end, List<Entity> nodes)
+        // Each pair is one matched segment. Coincident nodes on separate
+        // networks do not establish a connection, even when both are close.
+        internal static bool HasPowerLinePath(List<Entity> nodes, Entity start, Entity end)
+        {
+            if (start == Entity.Null || end == Entity.Null || start == end) return false;
+            var reached = new HashSet<Entity> { start };
+            int before;
+            do
+            {
+                before = reached.Count;
+                for (int i = 0; i + 1 < nodes.Count; i += 2)
+                {
+                    if (reached.Contains(nodes[i])) reached.Add(nodes[i + 1]);
+                    else if (reached.Contains(nodes[i + 1])) reached.Add(nodes[i]);
+                }
+                if (reached.Contains(end)) return true;
+            } while (reached.Count > before);
+            return false;
+        }
+
+        private Entity FindBuiltNode(BuildEnd end, List<Entity> nodes, bool highVoltage)
         {
             // The node now at this end (existing, or created by the split).
             Entity node = Entity.Null;
             float best = 1f;
             foreach (Entity candidate in nodes)
             {
+                // For a direct snap, insist on the actual terminal or pylon.
+                // Free ends and edge splits acquire new nodes during apply.
+                if (highVoltage && end.Entity != Entity.Null && end.Split == 0f && candidate != end.Entity)
+                {
+                    continue;
+                }
                 if (!EntityManager.Exists(candidate) || !EntityManager.HasComponent<Node>(candidate))
+                {
+                    continue;
+                }
+                if (highVoltage && end.Split > 0f && (!EntityManager.HasBuffer<ConnectedEdge>(candidate)
+                    || EntityManager.GetBuffer<ConnectedEdge>(candidate, isReadOnly: true).Length < 2))
                 {
                     continue;
                 }
@@ -418,11 +459,16 @@ namespace CS2MCP
                     node = candidate;
                 }
             }
+            return node;
+        }
+
+        private object DescribeBuiltEnd(BuildEnd end, Entity node, bool highVoltage)
+        {
             int connected = node != Entity.Null && EntityManager.HasBuffer<ConnectedEdge>(node)
                 ? EntityManager.GetBuffer<ConnectedEdge>(node, isReadOnly: true).Length
                 : 0;
             string snappedTo = end.Entity == Entity.Null ? "free point"
-                : EntityManager.HasComponent<Edge>(end.Entity) ? "segment (split)" : "junction";
+                : (highVoltage ? end.Split > 0f : EntityManager.HasComponent<Edge>(end.Entity)) ? "segment (split)" : "junction";
             return new
             {
                 snappedTo,

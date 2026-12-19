@@ -104,8 +104,8 @@ namespace CS2MCP
                 {
                     dryRun = true,
                     prefab = prefab.name,
-                    start = new { x = start.Position.x, y = start.Position.y, z = start.Position.z },
-                    end = new { x = end.Position.x, y = end.Position.y, z = end.Position.z },
+                    start = DescribeSnap(start, new float2(x1, z1)),
+                    end = DescribeSnap(end, new float2(x2, z2)),
                     length,
                     note = "snapping preview only; nothing was built; game collision validation runs when applied",
                 });
@@ -123,6 +123,84 @@ namespace CS2MCP
             return null;
         }
 
+        private object DescribeSnap(BridgeRoadToolSystem.BuildEnd end, float2 requested)
+        {
+            Entity target = end.Entity;
+            bool snapped = target != Entity.Null;
+            bool split = snapped && EntityManager.HasComponent<Edge>(target);
+            Entity prefab = snapped && EntityManager.HasComponent<PrefabRef>(target)
+                ? EntityManager.GetComponentData<PrefabRef>(target).m_Prefab : Entity.Null;
+            Entity owner = snapped && EntityManager.HasComponent<Owner>(target)
+                ? EntityManager.GetComponentData<Owner>(target).m_Owner : Entity.Null;
+            return new
+            {
+                x = end.Position.x, y = end.Position.y, z = end.Position.z,
+                distance = math.distance(requested, end.Position.xz),
+                snappedTo = !snapped ? "free point" : split ? "segment (split)" : "junction",
+                entity = snapped ? new { index = target.Index, version = target.Version } : null,
+                prefab = snapped ? PrefabNameOf(target) : null,
+                owner = owner != Entity.Null && EntityManager.Exists(owner)
+                    ? new { index = owner.Index, version = owner.Version, prefab = PrefabNameOf(owner) } : null,
+                connectionMarker = prefab != Entity.Null && EntityManager.HasComponent<NetConnectionMarkerData>(prefab),
+                voltage = prefab != Entity.Null && EntityManager.HasComponent<ElectricityConnectionData>(prefab)
+                    ? EntityManager.GetComponentData<ElectricityConnectionData>(prefab).m_Voltage.ToString() : null,
+                segmentsAtJunction = snapped && !split && EntityManager.HasBuffer<ConnectedEdge>(target)
+                    ? (int?)EntityManager.GetBuffer<ConnectedEdge>(target, isReadOnly: true).Length : null,
+                split = split ? (float?)end.Split : null,
+            };
+        }
+
+        private EntityQuery m_SnapNodeQuery;
+        private bool m_SnapNodeQueryCreated;
+
+        private void FindPowerLineNode(float2 point, ref PowerLineSnap selection)
+        {
+            if (!m_SnapNodeQueryCreated)
+            {
+                // A new transformer's high-voltage connection starts out with
+                // no edge. Keep Owner and Orphan nodes in this query.
+                m_SnapNodeQuery = EntityManager.CreateEntityQuery(new EntityQueryDesc
+                {
+                    All = new[] { ComponentType.ReadOnly<Node>(), ComponentType.ReadOnly<PrefabRef>() },
+                    None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>() },
+                });
+                m_SnapNodeQueryCreated = true;
+            }
+            using (NativeArray<Entity> entities = m_SnapNodeQuery.ToEntityArray(Allocator.Temp))
+            using (NativeArray<Node> nodes = m_SnapNodeQuery.ToComponentDataArray<Node>(Allocator.Temp))
+            {
+                for (int i = 0; i < nodes.Length; i++)
+                {
+                    float distanceSq = math.distancesq(nodes[i].m_Position.xz, point);
+                    if (!selection.InRange(distanceSq))
+                    {
+                        continue;
+                    }
+                    Entity prefab = EntityManager.GetComponentData<PrefabRef>(entities[i]).m_Prefab;
+                    if (!EntityManager.HasComponent<NetData>(prefab)
+                        || !EntityManager.HasComponent<ElectricityConnectionData>(prefab))
+                    {
+                        continue;
+                    }
+                    selection.Consider(entities[i], distanceSq, EntityManager.GetComponentData<NetData>(prefab),
+                        EntityManager.GetComponentData<ElectricityConnectionData>(prefab),
+                        EntityManager.HasComponent<NetConnectionMarkerData>(prefab));
+                }
+            }
+        }
+
+        private BridgeRoadToolSystem.BuildEnd NodeEnd(Entity node)
+        {
+            return new BridgeRoadToolSystem.BuildEnd
+            {
+                Entity = node,
+                Position = EntityManager.GetComponentData<Node>(node).m_Position,
+                Elevation = EntityManager.HasComponent<Game.Net.Elevation>(node)
+                    ? math.csum(EntityManager.GetComponentData<Game.Net.Elevation>(node).m_Elevation) * 0.5f
+                    : 0f,
+            };
+        }
+
         /// <summary>
         /// Snap like the road tool: the nearest junction of a compatible network
         /// within the snap distance, else the nearest compatible segment (split
@@ -132,6 +210,17 @@ namespace CS2MCP
         /// </summary>
         private BridgeRoadToolSystem.BuildEnd ResolveBuildEnd(float2 point, float snap, NetData netData, ref TerrainHeightData heightData)
         {
+            bool highVoltage = netData.m_RequiredLayers == Layer.PowerlineHigh;
+            var power = new PowerLineSnap(netData, snap);
+            if (highVoltage && snap > 0f)
+            {
+                FindPowerLineNode(point, ref power);
+                if (power.Node != Entity.Null)
+                {
+                    return NodeEnd(power.Node);
+                }
+            }
+
             Entity bestNode = Entity.Null;
             float bestNodeDistance = snap;
             Entity bestEdge = Entity.Null;
@@ -141,13 +230,28 @@ namespace CS2MCP
             {
                 foreach (Entity edge in edges)
                 {
+                    if (!EntityManager.HasComponent<PrefabRef>(edge))
+                    {
+                        continue;
+                    }
                     Entity edgePrefab = EntityManager.GetComponentData<PrefabRef>(edge).m_Prefab;
                     if (!EntityManager.HasComponent<NetData>(edgePrefab))
                     {
                         continue;
                     }
                     NetData other = EntityManager.GetComponentData<NetData>(edgePrefab);
-                    if ((netData.m_ConnectLayers & other.m_RequiredLayers) == 0 && (other.m_ConnectLayers & netData.m_RequiredLayers) == 0)
+                    if (highVoltage)
+                    {
+                        // Internal building segments cannot be split. Their
+                        // accessible high-voltage nodes were checked above.
+                        if (EntityManager.HasComponent<Owner>(edge)
+                            || !EntityManager.HasComponent<ElectricityConnectionData>(edgePrefab)
+                            || !power.Compatible(other, EntityManager.GetComponentData<ElectricityConnectionData>(edgePrefab)))
+                        {
+                            continue;
+                        }
+                    }
+                    else if ((netData.m_ConnectLayers & other.m_RequiredLayers) == 0 && (other.m_ConnectLayers & netData.m_RequiredLayers) == 0)
                     {
                         continue;
                     }
@@ -158,18 +262,21 @@ namespace CS2MCP
                     {
                         continue;
                     }
-                    Edge ends = EntityManager.GetComponentData<Edge>(edge);
-                    foreach (Entity node in new[] { ends.m_Start, ends.m_End })
+                    if (!highVoltage)
                     {
-                        float nodeDistance = math.distance(EntityManager.GetComponentData<Node>(node).m_Position.xz, point);
-                        if (nodeDistance < bestNodeDistance)
+                        Edge ends = EntityManager.GetComponentData<Edge>(edge);
+                        foreach (Entity node in new[] { ends.m_Start, ends.m_End })
                         {
-                            bestNodeDistance = nodeDistance;
-                            bestNode = node;
+                            float nodeDistance = math.distance(EntityManager.GetComponentData<Node>(node).m_Position.xz, point);
+                            if (nodeDistance < bestNodeDistance)
+                            {
+                                bestNodeDistance = nodeDistance;
+                                bestNode = node;
+                            }
                         }
                     }
                     float edgeDistance = MathUtils.Distance(curve.xz, point, out float t);
-                    if (edgeDistance < bestEdgeDistance)
+                    if (edgeDistance < bestEdgeDistance && (!highVoltage || (t > 0f && t < 1f)))
                     {
                         bestEdgeDistance = edgeDistance;
                         bestEdge = edge;
@@ -179,18 +286,14 @@ namespace CS2MCP
             }
 
             var result = new BridgeRoadToolSystem.BuildEnd();
-            if (bestNode == Entity.Null && bestEdge != Entity.Null && (bestT < 0.02f || bestT > 0.98f))
+            if (!highVoltage && bestNode == Entity.Null && bestEdge != Entity.Null && (bestT < 0.02f || bestT > 0.98f))
             {
                 Edge ends = EntityManager.GetComponentData<Edge>(bestEdge);
                 bestNode = bestT < 0.02f ? ends.m_Start : ends.m_End;
             }
             if (bestNode != Entity.Null)
             {
-                result.Entity = bestNode;
-                result.Position = EntityManager.GetComponentData<Node>(bestNode).m_Position;
-                result.Elevation = EntityManager.HasComponent<Game.Net.Elevation>(bestNode)
-                    ? math.csum(EntityManager.GetComponentData<Game.Net.Elevation>(bestNode).m_Elevation) * 0.5f
-                    : 0f;
+                return NodeEnd(bestNode);
             }
             else if (bestEdge != Entity.Null)
             {
