@@ -51,6 +51,20 @@ namespace CS2MCP
 
         private bool CanUsePlatter(Assembly mod) => PlatterLotsReady(mod, ActivePlatter());
 
+        private BridgeResponse HandlePlatter(BridgeRequest request)
+        {
+            if (!TryGetCity(out _, out var error)) return error;
+            Assembly platter = ActivePlatter();
+            if (platter == null) return BridgeResponse.Error(409, PlatterRequired);
+            switch (request.Path)
+            {
+                case "/platter/parcels": return PlatterParcels(request, platter);
+                case "/platter/sizes":
+                case "/build/platter/place": return PlatterPlacement(request, platter);
+                default: return BridgeResponse.Error(404, "unknown Platter operation");
+            }
+        }
+
         internal static bool PlatterControl(string id) =>
             id == "usePlatter" || id.StartsWith("platter", StringComparison.Ordinal);
 

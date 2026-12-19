@@ -5,6 +5,7 @@ import { registerPlacemakerDesign } from "./placemaker-design.js";
 import { registerPlacemakerMaterials } from "./placemaker-materials.js";
 import { registerPlacemakerOptions, parkStats } from "./placemaker-options.js";
 import { registerPlacemakerPalettes } from "./placemaker-palettes.js";
+import { registerPlatter } from "./platter.js";
 
 const coord = z.number().finite().min(-7168).max(7168);
 const polygon = z.array(z.object({ x: coord, z: coord })).min(3).max(64)
@@ -180,7 +181,8 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
 
   // The C# gate is authoritative. Keep discovery in sync even when a city is
   // loaded or the game restarts during a long-lived MCP session.
-  for (const tool of tools) tool.enabled = false;
+  const { native } = registerPlatter(server, call, error);
+  for (const tool of [...tools, ...native]) tool.enabled = false;
   let pending: Promise<{ placemaker: boolean; platter: boolean; platterLots: boolean }> | undefined;
   async function check(inGame: boolean) {
     const status = inGame
@@ -190,8 +192,9 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
     const placemaker = status?.active === true;
     const platter = status?.platter === true;
     const platterLots = placemaker && platter && status?.platterLots === true;
-    if (tools[0].enabled !== placemaker) {
+    if (tools[0].enabled !== placemaker || native[0].enabled !== platter) {
       for (const tool of tools) tool.enabled = placemaker;
+      for (const tool of native) tool.enabled = platter;
       server.sendToolListChanged();
     }
     return { placemaker, platter, platterLots };

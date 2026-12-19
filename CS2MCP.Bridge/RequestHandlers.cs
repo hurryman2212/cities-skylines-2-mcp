@@ -49,6 +49,9 @@ namespace CS2MCP
 
         public BridgeResponse Handle(BridgeRequest request)
         {
+            if (request.Path.StartsWith("/platter/", StringComparison.Ordinal)
+                || request.Path.StartsWith("/build/platter/", StringComparison.Ordinal))
+                return HandlePlatter(request);
             if (request.Path.StartsWith("/placemaker/", StringComparison.Ordinal)
                 || request.Path.StartsWith("/build/placemaker/", StringComparison.Ordinal))
                 return HandlePlacemaker(request);
