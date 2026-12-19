@@ -10,6 +10,7 @@ import { registerPlacemakerPalettes } from "./placemaker-palettes.js";
 import { registerPlatter } from "./platter.js";
 import { registerModBindings } from "./mod-bindings.js";
 import { registerPlatterControls } from "./platter-controls.js";
+import { registerPlacemakerEditor } from "./placemaker-editor.js";
 import { registerPlacemakerPolish } from "./placemaker-polish.js";
 import { registerPlacemakerSettings } from "./placemaker-settings.js";
 
@@ -205,6 +206,7 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
   native.push(...registerModBindings("platter", server, bridgeJson, json, error));
   tools.push(...registerModBindings("placemaker", server, bridgeJson, json, error));
   native.push(...registerPlatterControls(server, bridgeJson, json, error));
+  tools.push(...registerPlacemakerEditor(server, bridgeJson, json, error));
   tools.push(...registerPlacemakerPolish(server, bridgeJson, json, error));
   tools.push(...registerPlacemakerSettings(server, bridgeJson, json, error));
   for (const tool of [...tools, ...native, platterTool]) tool.enabled = false;

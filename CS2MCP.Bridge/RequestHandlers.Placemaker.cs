@@ -113,6 +113,8 @@ namespace CS2MCP
                 {
                     case "/placemaker/bindings":
                     case "/build/placemaker/bindings": return ModBindings(request, mod);
+                    case "/placemaker/editor":
+                    case "/build/placemaker/editor": return PlacemakerEditor(request, mod);
                     case "/placemaker/polish":
                     case "/build/placemaker/polish": return PlacemakerPolish(request, mod);
                     case "/placemaker/settings":
