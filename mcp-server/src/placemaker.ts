@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Extension } from "./extensions.js";
 import { registerPlacemakerDesign } from "./placemaker-design.js";
 import { registerPlacemakerMaterials } from "./placemaker-materials.js";
+import { registerPlacemakerImages } from "./placemaker-images.js";
 import { registerPlacemakerOptions, parkStats } from "./placemaker-options.js";
 import { registerPlacemakerPalettes } from "./placemaker-palettes.js";
 import { registerPlatter } from "./platter.js";
@@ -176,6 +177,7 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
 
   tools.push(...registerPlacemakerDesign(server, bridgeJson, json, error));
   tools.push(...registerPlacemakerMaterials(server, bridgeJson, json, error));
+  tools.push(...registerPlacemakerImages(server, bridgeJson, json, error));
   tools.push(...registerPlacemakerOptions(server, bridgeJson, json, error));
   tools.push(...registerPlacemakerPalettes(server, bridgeJson, json, error));
 

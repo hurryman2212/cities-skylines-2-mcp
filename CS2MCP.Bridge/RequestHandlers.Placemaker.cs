@@ -96,6 +96,7 @@ namespace CS2MCP
                 Assembly mod = inCity ? ActivePlacemaker() : null;
                 if (status)
                 {
+                    ExpireStudioImages(mod != null);
                     Assembly platter = inCity ? ActivePlatter() : null;
                     return BridgeResponse.Json(new
                     {
@@ -110,6 +111,8 @@ namespace CS2MCP
                 if (problem != null) return BridgeResponse.Error(400, problem);
                 switch (request.Path)
                 {
+                    case "/placemaker/images": return PmListImages(request, mod);
+                    case "/build/placemaker/image": return PmImportImage(request, mod);
                     case "/build/placemaker/sync": return PmSyncBuildings(request, mod);
                     case "/placemaker/design":
                     case "/build/placemaker/design": return PlacemakerDesign(request, mod);
