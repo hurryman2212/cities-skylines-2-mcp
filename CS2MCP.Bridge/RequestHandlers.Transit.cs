@@ -1261,13 +1261,21 @@ namespace CS2MCP
         }
 
         private string PrefabNameOf(Entity entity)
+            => PrefabNameOf(entity, out _);
+
+        private string PrefabNameOf(Entity entity, out bool missing)
         {
+            missing = true;
             if (!EntityManager.HasComponent<PrefabRef>(entity))
             {
                 return null;
             }
-            PrefabBase prefab = World.GetOrCreateSystemManaged<PrefabSystem>().GetPrefab<PrefabBase>(EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab);
-            return prefab != null ? prefab.name : null;
+            Entity prefab = EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab;
+            if (!EntityManager.HasComponent<PrefabData>(prefab)) return null;
+            // A reloaded city can have saved references to generated assets
+            // with negative indices. GetPrefabName resolves their saved IDs.
+            missing = EntityManager.GetComponentData<PrefabData>(prefab).m_Index < 0;
+            return World.GetOrCreateSystemManaged<PrefabSystem>().GetPrefabName(prefab);
         }
 
         private static string LabelOf(NameSystem names, Entity entity)

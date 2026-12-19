@@ -241,8 +241,8 @@ namespace CS2MCP
             {
                 foreach (Entity entity in entities)
                 {
-                    PrefabBase prefab = prefabSystem.GetPrefab<PrefabBase>(entity);
-                    if (prefab == null || (category == "prop" && !IsDecoration(entity, prefab)))
+                    if (!prefabSystem.TryGetPrefab<PrefabBase>(entity, out var prefab)
+                        || prefab == null || (category == "prop" && !IsDecoration(entity, prefab)))
                     {
                         continue;
                     }
@@ -475,16 +475,13 @@ namespace CS2MCP
             request.Query.TryGetValue("query", out string search);
             int limit = request.TryGetInt("limit", out int rawLimit) ? math.clamp(rawLimit, 1, 500) : 100;
 
-            PrefabSystem prefabSystem = World.GetOrCreateSystemManaged<PrefabSystem>();
             var results = new List<object>();
             int total = 0;
             using (NativeArray<Entity> entities = PlacedBuildingQuery.ToEntityArray(Allocator.Temp))
             {
                 foreach (Entity entity in entities)
                 {
-                    PrefabRef prefabRef = EntityManager.GetComponentData<PrefabRef>(entity);
-                    PrefabBase prefab = prefabSystem.GetPrefab<PrefabBase>(prefabRef.m_Prefab);
-                    string name = prefab != null ? prefab.name : "<unknown>";
+                    string name = PrefabNameOf(entity, out bool missingPrefab) ?? "<unknown>";
                     if (!string.IsNullOrEmpty(search)
                         && name.IndexOf(search, StringComparison.OrdinalIgnoreCase) < 0)
                     {
@@ -498,6 +495,7 @@ namespace CS2MCP
                         {
                             entity = new { index = entity.Index, version = entity.Version },
                             prefab = name,
+                            missingPrefab,
                             isSubBuilding = EntityManager.HasComponent<Game.Common.Owner>(entity),
                             position = new
                             {
@@ -584,8 +582,8 @@ namespace CS2MCP
             {
                 foreach (Entity entity in entities)
                 {
-                    PrefabBase candidate = prefabSystem.GetPrefab<PrefabBase>(entity);
-                    if (candidate != null && string.Equals(candidate.name, name, StringComparison.OrdinalIgnoreCase))
+                if (prefabSystem.TryGetPrefab<PrefabBase>(entity, out var candidate)
+                    && candidate != null && string.Equals(candidate.name, name, StringComparison.OrdinalIgnoreCase))
                     {
                         prefabEntity = entity;
                         prefab = candidate;

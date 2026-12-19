@@ -427,8 +427,8 @@ namespace CS2MCP
 
             if (EntityManager.HasComponent<PrefabRef>(entity))
             {
-                PrefabBase prefab = prefabSystem.GetPrefab<PrefabBase>(EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab);
-                result["prefab"] = prefab != null ? prefab.name : null;
+                result["prefab"] = PrefabNameOf(entity, out bool missingPrefab);
+                result["missingPrefab"] = missingPrefab;
             }
             if (EntityManager.HasComponent<Game.Objects.Transform>(entity))
             {

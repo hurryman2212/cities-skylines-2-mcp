@@ -247,7 +247,8 @@ namespace CS2MCP
                 items.Add(new
                 {
                     entity = new { index = building.Index, version = building.Version },
-                    prefab = PrefabNameOf(building),
+                    prefab = PrefabNameOf(building, out bool missingPrefab),
+                    missingPrefab,
                     kind,
                     position = new { x = transform.m_Position.x, z = transform.m_Position.z },
                     distance = math.round(found[i].Distance),
