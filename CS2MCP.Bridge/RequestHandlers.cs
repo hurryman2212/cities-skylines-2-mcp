@@ -52,6 +52,9 @@ namespace CS2MCP
             if (request.Path.StartsWith("/parks/", StringComparison.Ordinal)
                 || request.Path.StartsWith("/build/parks/", StringComparison.Ordinal))
                 return HandleParks(request);
+            if (request.Path.StartsWith("/surfaces/", StringComparison.Ordinal)
+                || request.Path.StartsWith("/build/surfaces/", StringComparison.Ordinal))
+                return HandleSurfaces(request);
             switch (request.Path)
             {
                 case "/state":

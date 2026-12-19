@@ -45,6 +45,7 @@ namespace CS2MCP
             Add(World.GetOrCreateSystemManaged<BridgeRoadToolSystem>());
             Add(World.GetOrCreateSystemManaged<BridgeTransitToolSystem>());
             Add(World.GetOrCreateSystemManaged<BridgeAreaToolSystem>());
+            Add(World.GetOrCreateSystemManaged<BridgeSurfaceToolSystem>());
         }
 
         private void Add(ToolBaseSystem tool)

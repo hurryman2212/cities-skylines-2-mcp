@@ -12,6 +12,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { waitForSimulation } from "./simulation-wait.js";
 import { registerParks } from "./parks.js";
+import { registerSurfaces } from "./surfaces.js";
 
 const BRIDGE_URL = (process.env.CS2_BRIDGE_URL ?? "http://127.0.0.1:8642").replace(/\/+$/, "");
 const BRIDGE_TOKEN = process.env.CS2MCP_TOKEN?.trim() ?? "";
@@ -2282,6 +2283,7 @@ registerJsonTool(
 );
 
 registerParks(server, bridgeJson, jsonResult, errorResult);
+registerSurfaces(server, bridgeJson, jsonResult, errorResult);
 
 const transport = new StdioServerTransport();
 await server.connect(transport);

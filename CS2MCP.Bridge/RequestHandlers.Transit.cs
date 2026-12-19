@@ -1207,6 +1207,7 @@ namespace CS2MCP
             if (World.GetOrCreateSystemManaged<BridgeToolSystem>().IsBusy
                 || World.GetOrCreateSystemManaged<BridgeTransitToolSystem>().IsBusy
                 || World.GetOrCreateSystemManaged<BridgeRoadToolSystem>().IsBusy
+                || World.GetOrCreateSystemManaged<BridgeSurfaceToolSystem>().IsBusy
                 || World.GetOrCreateSystemManaged<BridgeAreaToolSystem>().IsBusy)
             {
                 error = BridgeResponse.Error(409, "another build operation is in progress, retry shortly");
