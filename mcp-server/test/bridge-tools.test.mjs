@@ -254,6 +254,33 @@ test("Placemaker discovery follows the current city and fails closed on legacy o
   assert.ok(requests.every(r => r.url.pathname === "/ping"));
 });
 
+test("Each mod exposes its controls only in a ready city with its own systems active", async t => {
+  let status = {};
+  let gameMode = "Game";
+  const { client, requests } = await openBridge(t, () => [200, { gameMode, isLoading: false }], () => [200, status]);
+  const controls = {
+    placemaker: ["editor", "editor_action", "polish", "edit_polish", "studio_panel", "edit_studio_panel",
+      "settings", "set_settings", "maintenance", "bindings", "set_binding"],
+    platter: ["controls", "set_controls", "action", "bindings", "set_binding"],
+  };
+  for (const [active, platter, mode] of [[false, true, "Game"], [true, false, "Game"],
+    [true, true, "Game"], [true, true, "MainMenu"], [false, false, "Game"]]) {
+    status = { active, platter, platterLots: true };
+    gameMode = mode;
+    await client.callTool({ name: "cs2_ping", arguments: {} });
+    const names = new Set((await client.listTools()).tools.map(tool => tool.name));
+    for (const [mod, list] of Object.entries(controls)) {
+      const expected = mode === "Game" && (mod === "platter" ? platter : active);
+      for (const suffix of list) {
+        const name = "cs2_" + mod + "_" + suffix;
+        assert.equal(names.has(name), expected, name);
+      }
+    }
+    assert.equal(names.has("cs2_platter_lots"), mode === "Game" && active && platter);
+  }
+  assert.ok(requests.every(r => r.url.pathname === "/ping"));
+});
+
 test("Placemaker project geometry, settings, features and markers use a single preview POST", async t => {
   const { client, requests } = await openBridge(t, undefined, () => [200, { active: true }]);
   const project = args => client.callTool({ name: "cs2_placemaker_project", arguments: args });
