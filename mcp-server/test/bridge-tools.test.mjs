@@ -43,6 +43,16 @@ test("a 0.9 bridge in Other is still loading and must not be queried for ECS sta
   assert.equal(requests.at(-1).url.pathname, "/state");
 });
 
+test("district defaults to District Area and keeps an explicit ParkArea", async t => {
+  const { client, requests } = await openBridge(t);
+  for (const prefab of [undefined, "ParkArea"]) {
+    const args = { nodes: "0,0;80,0;80,80", prefab };
+    const reply = await client.callTool({ name: "cs2_create_district", arguments: args });
+    assert.ok(!reply.isError);
+    assert.equal(requests.at(-1).url.searchParams.get("prefab"), prefab ?? "District Area");
+  }
+});
+
 test("a busy rejection before submission can be retried, but validation and uncertain outcomes cannot", async t => {
   const replies = [
     [409, { error: "another build operation is in progress, retry shortly" }],

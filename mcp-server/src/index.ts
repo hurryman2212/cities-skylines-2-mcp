@@ -1041,8 +1041,7 @@ server.registerTool(
     },
   },
   async ({ nodes, prefab }) => {
-    const params = new URLSearchParams({ nodes });
-    if (prefab) params.set("prefab", prefab);
+    const params = new URLSearchParams({ nodes, prefab: prefab || "District Area" });
     try {
       return jsonResult(await bridgeJson(`/build/district?${bridgeQueryString(params)}`, 15_000));
     } catch (err) {

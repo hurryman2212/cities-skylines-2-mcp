@@ -334,13 +334,25 @@ namespace CS2MCP
             }
             else
             {
+                // ParkArea also has DistrictData in 1.7, so the first result
+                // can be a leisure overlay. Explicit prefab names still work.
+                prefabEntity = Entity.Null;
+                prefab = null;
+                PrefabSystem system = World.GetOrCreateSystemManaged<PrefabSystem>();
                 using NativeArray<Entity> prefabs = DistrictPrefabQuery.ToEntityArray(Allocator.Temp);
-                if (prefabs.Length == 0)
+                foreach (Entity candidate in prefabs)
                 {
-                    return BridgeResponse.Error(500, "no district prefab found");
+                    if (system.GetPrefab<PrefabBase>(candidate) is DistrictPrefab ordinary)
+                    {
+                        prefabEntity = candidate;
+                        prefab = ordinary;
+                        break;
+                    }
                 }
-                prefabEntity = prefabs[0];
-                prefab = World.GetOrCreateSystemManaged<PrefabSystem>().GetPrefab<PrefabBase>(prefabEntity);
+                if (prefabEntity == Entity.Null)
+                {
+                    return BridgeResponse.Error(500, "no ordinary district prefab found");
+                }
             }
 
             BridgeToolSystem tool = World.GetOrCreateSystemManaged<BridgeToolSystem>();
