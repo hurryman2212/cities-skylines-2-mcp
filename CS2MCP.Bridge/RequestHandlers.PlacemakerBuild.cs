@@ -597,6 +597,8 @@ namespace CS2MCP
                     state = PmProjectApi.Text(t.target, "State"), touched = PmProjectApi.Text(t.target, "Touched") };
             }).ToArray();
             string blocked = PmProjectBlocker(errors, empty, affordable, replaceGroup > 0 && staged, changes, allowChanges);
+            string lotIssue = PmPlatterPlan(mod, recipe, plan, out object platter);
+            if (lotIssue != null) blocked = lotIssue;
             var parkStats = PmParkPreview(mod, recipe, plan, area);
             if (errors && issues.Length != 0) blocked += " (" + issues[0].key + ")";
             if (generatorAvailable == false)
@@ -620,7 +622,7 @@ namespace CS2MCP
             {
                 type, recipe = PmProjectApi.Text(recipe, "Id"), seed = PmProjectApi.Read(root, "Seed"),
                 settings = settingsEcho, markers, picks, touchTargets, squareMeters = area, layers = layers.Count,
-                plannedLayers, totals, issues, parkStats, generated, generatorAvailable,
+                plannedLayers, totals, issues, parkStats, platter, generated, generatorAvailable,
                 staged, cost, upkeep = PmProjectApi.Read(estimate, "Upkeep"), affordable,
                 removalWarning = staged ? "This staged project can leave standalone buildings or roads after group removal."
                     : totals["Nets"] > 0 ? "Connecting new networks can split streets. Removing the group may leave those splits."

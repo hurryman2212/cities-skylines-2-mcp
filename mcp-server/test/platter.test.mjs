@@ -48,7 +48,8 @@ test("Platter tools follow the native mod independently of the Placemaker adapte
     assert.equal(tools.includes("cs2_placemaker_project"), pm);
     for (const name of ["parcels", "sizes", "place", "edit"])
       assert.equal(tools.includes("cs2_platter_" + name), native);
-    assert.equal(tools.includes("cs2_platter_lots"), false);
+    assert.equal(tools.includes("cs2_platter_lots"), lots);
+    if (!lots) assert.ok((await run("lots", { points, dryRun: false })).isError);
     if (!native) assert.ok((await run("place", { x: 0, z: 0, width: 3, depth: 4, dryRun: false })).isError);
   }
   assert.equal(requests.length, 0);
@@ -79,4 +80,22 @@ test("parcel lookup and placement preserve rotation, IDs, names and preview defa
     ["edit", { parcel: "2:1", action: "remove", zone: "None" }],
   ]) assert.ok((await run(name, args)).isError);
   assert.equal(requests.length, 5);
+});
+
+test("automatic lot requests specify native zoning slots without enabling leftover preset slots", async t => {
+  const { set, run, requests } = await session(t);
+  await set(both);
+  const zones = [{ zoneAsset: "JP Residential Low", share: 75 }, { zone: "commercialLow", share: 25, widthMin: 2 }];
+  await run("lots", { points, preset: "mainStreet", zones, pattern: "even", seed: 3 });
+  const { url } = requests[0];
+  assert.equal(url.pathname, "/build/placemaker/project");
+  assert.equal(url.searchParams.get("recipe"), "platter");
+  assert.equal(url.searchParams.get("dryRun"), "true");
+  assert.deepEqual(JSON.parse(url.searchParams.get("settings")), {
+    pattern: "even", zoneAssetA: "JP Residential Low", shareA: 75, zoneB: "commercialLow", shareB: 25, widthMinB: 2, shareC: 0,
+  });
+  for (const slot of [{ share: 10 }, { zone: "commercialLow", share: 0 }, { ...zones[0], zone: "mixed" },
+    { ...zones[0], depthMin: 5, depthMax: 3 }, { ...zones[1], roadMin: 28, roadMax: 8 }])
+    assert.ok((await run("lots", { points, zones: [slot] })).isError);
+  assert.equal(requests.length, 1);
 });

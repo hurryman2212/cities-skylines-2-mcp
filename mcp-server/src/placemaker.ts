@@ -181,8 +181,8 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
 
   // The C# gate is authoritative. Keep discovery in sync even when a city is
   // loaded or the game restarts during a long-lived MCP session.
-  const { native } = registerPlatter(server, call, error);
-  for (const tool of [...tools, ...native]) tool.enabled = false;
+  const { native, lots: platterTool } = registerPlatter(server, call, error);
+  for (const tool of [...tools, ...native, platterTool]) tool.enabled = false;
   let pending: Promise<{ placemaker: boolean; platter: boolean; platterLots: boolean }> | undefined;
   async function check(inGame: boolean) {
     const status = inGame
@@ -192,9 +192,10 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
     const placemaker = status?.active === true;
     const platter = status?.platter === true;
     const platterLots = placemaker && platter && status?.platterLots === true;
-    if (tools[0].enabled !== placemaker || native[0].enabled !== platter) {
+    if (tools[0].enabled !== placemaker || native[0].enabled !== platter || platterTool.enabled !== platterLots) {
       for (const tool of tools) tool.enabled = placemaker;
       for (const tool of native) tool.enabled = platter;
+      platterTool.enabled = platterLots;
       server.sendToolListChanged();
     }
     return { placemaker, platter, platterLots };
