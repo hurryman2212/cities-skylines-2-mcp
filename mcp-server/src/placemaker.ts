@@ -1,5 +1,6 @@
 import type { RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Extension } from "./extensions.js";
 import { registerPlacemakerDesign } from "./placemaker-design.js";
 import { registerPlacemakerMaterials } from "./placemaker-materials.js";
@@ -32,11 +33,20 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
     try {
       // The bridge caps the complete HTTP headers at 16 KiB. Keep the same
       // serialized field values, including dryRun, in a single POST body.
-      if (route.startsWith("/build/placemaker/") && route.length + query.length > 8192) {
-        const body = JSON.stringify(Object.fromEntries(params));
-        return json(await bridgeJson(route, 20_000, body));
+      const useBody = route.startsWith("/build/placemaker/") && route.length + query.length > 8192;
+      let result = await bridgeJson(useBody ? route : route + query, 20_000,
+        useBody ? JSON.stringify(Object.fromEntries(params)) : undefined);
+      if (route === "/build/placemaker/studio" && args.action === "decal" && args.dryRun === false) {
+        const deadline = Date.now() + 30_000;
+        while (result && typeof result === "object" && "pictureJob" in result) {
+          const ticket = result.pictureJob;
+          if (typeof ticket !== "string" || !/^[a-f0-9]{32}$/.test(ticket)) throw new Error("Invalid picture ticket");
+          if (Date.now() >= deadline) throw new Error("Picture timed out. Check Decal Maker before retrying.");
+          await delay(140);
+          result = await bridgeJson("/build/placemaker/studio/picture?ticket=" + ticket);
+        }
       }
-      return json(await bridgeJson(route + query, 20_000));
+      return json(result);
     } catch (err) {
       return error(err);
     }
@@ -158,7 +168,8 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
   tools.push(server.registerTool("cs2_placemaker_studio", {
     description: "Use Placemaker Studio. Supply paint and points for a polygon or brush stroke. Erase only the specified " +
       "paint along a stroke. Ground span up to 512 m. For roads select exact segment IDs and a plain paint. " +
-      "For decals supply decal, x and z. Undo/redo require " +
+      "For decals supply decal, x and z. Picture layers flatten to a 512 px PNG for Decal Maker and use its scale steps. " +
+      "Undo/redo require " +
       "the current corresponding stamp from cs2_placemaker_materials. Decal Maker has separate undoDecal and " +
       "redoDecal actions with makerUndoStamp and makerRedoStamp.",
     inputSchema: {

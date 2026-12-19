@@ -162,6 +162,8 @@ namespace CS2MCP
             var now = DateTime.UtcNow;
             if (m_ImageUpload != null && (!active || (now - m_ImageUpload.Updated).TotalSeconds > 45))
                 m_ImageUpload = null;
+            if (m_PictureStamp != null && (!active || (now - m_PictureStamp.Created).TotalSeconds > 45))
+                m_PictureStamp = null;
         }
 
         internal static string PmImageName(byte[] bytes, string extension)

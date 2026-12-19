@@ -364,6 +364,11 @@ namespace CS2MCP
             if (command.Action is "undoDecal" or "redoDecal" ||
                 (command.Action == "decal" && command.Material.StartsWith("maker:", StringComparison.Ordinal)))
                 return MakerEdit(mod, command);
+            if (command.Action == "decal")
+            {
+                var stamp = PmPictureStamp(mod, command);
+                if (stamp != null) return stamp;
+            }
             return StudioEdit(command, mod, layer, history);
         }
 

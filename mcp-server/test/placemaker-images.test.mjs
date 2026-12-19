@@ -113,3 +113,16 @@ test("image paints, layers and Decal Maker retain the exact library reference", 
   assert.equal(params.get("dryRun"), "true");
   assert.deepEqual(JSON.parse(params.get("makerSettings")), makerSettings);
 });
+
+test("a rendered picture is submitted once and only its ticket is polled", async t => {
+  const ticket = "1".repeat(32);
+  const { run, calls } = await session(t, path => path.includes("ticket=")
+    ? { accepted: true, source: "d-demo" } : { pictureJob: ticket });
+  const args = { action: "decal", decal: "d-demo", x: 5, z: 7 };
+  await run("studio", args);
+  assert.equal(calls.length, 1);
+  const reply = await run("studio", { ...args, dryRun: false });
+  assert.equal(JSON.parse(reply.content[0].text).accepted, true);
+  assert.equal(calls.length, 3);
+  assert.equal(calls.at(-1).path, "/build/placemaker/studio/picture?ticket=" + ticket);
+});

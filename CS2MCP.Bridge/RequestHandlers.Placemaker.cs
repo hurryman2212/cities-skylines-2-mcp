@@ -113,6 +113,7 @@ namespace CS2MCP
                 {
                     case "/placemaker/images": return PmListImages(request, mod);
                     case "/build/placemaker/image": return PmImportImage(request, mod);
+                    case "/build/placemaker/studio/picture": return PmFinishStamp(request, mod);
                     case "/build/placemaker/sync": return PmSyncBuildings(request, mod);
                     case "/placemaker/design":
                     case "/build/placemaker/design": return PlacemakerDesign(request, mod);
