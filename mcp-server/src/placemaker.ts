@@ -2,6 +2,7 @@ import type { RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Extension } from "./extensions.js";
 import { registerPlacemakerDesign } from "./placemaker-design.js";
+import { registerPlacemakerMaterials } from "./placemaker-materials.js";
 import { registerPlacemakerOptions, parkStats } from "./placemaker-options.js";
 
 const coord = z.number().finite().min(-7168).max(7168);
@@ -166,6 +167,7 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
     { ...args, points: outline(points), roads: roads?.join(","), dryRun })));
 
   tools.push(...registerPlacemakerDesign(server, bridgeJson, json, error));
+  tools.push(...registerPlacemakerMaterials(server, bridgeJson, json, error));
   tools.push(...registerPlacemakerOptions(server, bridgeJson, json, error));
 
   // The C# gate is authoritative. Keep discovery in sync even when a city is

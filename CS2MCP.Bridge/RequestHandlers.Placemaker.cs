@@ -102,6 +102,8 @@ namespace CS2MCP
                 {
                     case "/placemaker/design":
                     case "/build/placemaker/design": return PlacemakerDesign(request, mod);
+                    case "/placemaker/material":
+                    case "/build/placemaker/material": return PlacemakerMaterial(request, mod);
                     case "/placemaker/options":
                     case "/build/placemaker/options": return PlacemakerOptions(request, mod);
                     case "/placemaker/studio":
