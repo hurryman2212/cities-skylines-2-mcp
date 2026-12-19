@@ -27,10 +27,13 @@ async function session(t) {
 test("Editor transports explicit actions, preserves false values and defaults to a preview", async t => {
   const { run, calls, registered } = await session(t);
   assert.equal(registered.length, 2);
-  assert.ok(!(await run({ panel: "selection" }, true)).isError);
-  assert.deepEqual(calls.shift(), { path: "/placemaker/editor?panel=selection", data: null });
+  assert.ok(!(await run({ panel: "indicators" }, true)).isError);
+  assert.deepEqual(calls.shift(), { path: "/placemaker/editor?panel=indicators", data: null });
   for (const params of [
     { action: "brushRules", args: { rules: { walls: { water: false }, smoothing: 0 } } },
+    { action: "studio", args: { on: false } },
+    { action: "pickRoads", args: { picks: [{ road: "12:2", t: 0 }] } },
+    { action: "block", args: { verb: "design", design: { roof: "gable" } } },
     { action: "setValue", args: { path: "0/1", id: "enabled", value: false } },
     { action: "editGroup", args: { group: 3, record: "42:3" } },
     { action: "primary", revision: "4/1/0/8", confirm: true, dryRun: false },

@@ -158,6 +158,7 @@ namespace CS2MCP
             {
                 request.Query.TryGetValue("panel", out string panel);
                 if (panel == null || panel == "state") return BridgeResponse.Json(EditorState(tool, mod));
+                if (panel == "intersection" || panel == "indicators") return EditorIndicators(panel, mod, tool);
                 if (panel == "selection")
                 {
                     var shape = PmProjectApi.Read(tool, "Shape");
@@ -223,6 +224,15 @@ namespace CS2MCP
                     throw new InvalidOperationException("finish the active game tool before opening Placemaker");
                 return () => { if (!active) Call("Toggle"); };
             }
+            if (input.Action == "openRoadPaint")
+            {
+                if (!active && World.GetExistingSystemManaged<ToolSystem>().activeTool?.GetType().Name != "DefaultToolSystem" &&
+                    !(bool)tool.GetType().GetProperty("RoadToolActive", EditorPrivate).GetValue(tool))
+                    throw new InvalidOperationException("finish the active game tool first");
+                var open = tool.GetType().GetMethod("OpenFromMenu", EditorPrivate);
+                object target = Enum.Parse(open.GetParameters()[0].ParameterType, "RoadPaint");
+                return () => open.Invoke(tool, new[] { target });
+            }
             if (!active) throw new InvalidOperationException("open the Placemaker editor first");
             switch (input.Action)
             {
@@ -275,7 +285,7 @@ namespace CS2MCP
                     float2 at = input.Position();
                     float altitude = (float)PmProjectApi.Call(tool, "GroundAt", at);
                     return () => Call("Locate", at.x, altitude, at.y);
-                default: return EditorSelection(input, mod, tool);
+                default: return EditorExtra(input, mod, tool) ?? EditorSelection(input, mod, tool);
             }
         }
     }

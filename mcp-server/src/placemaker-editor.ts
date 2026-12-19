@@ -15,6 +15,9 @@ const actions = [
   "clearMarkers", "moveMarker", "removeMarker", "crosswalk", "touchKind", "clearTouches", "endTouches",
   "manageGroup", "editGroup", "locate", "legend", "resetLegend", "hoverLegend", "hoverAudit",
   "parkStats", "parkVanilla", "parkStat", "resetParkStat",
+  "studio", "decals", "openRoadPaint", "photo", "block", "intersection", "pickRoads", "perimeterNode",
+  "placeMarker", "touch", "housePreview", "requestAssets", "guideOffered", "popupHandled", "dismissAnnouncement",
+  "saveRecipeAs", "deleteRecipe", "saveAsDefault", "savePreset", "savePresetAs", "renamePreset", "deletePreset", "exportPresets",
 ] as const;
 
 export function registerPlacemakerEditor(
@@ -24,7 +27,8 @@ export function registerPlacemakerEditor(
     description: "Read live editor state, available history, brush, snapping, current revision and primary action. " +
       "Use selection for the polygon and markers, ui for native hints, and design or summary for the open panel.",
     inputSchema: { panel: z.enum(["state", "selection", "ui", "design", "summary", "managed", "block", "studio",
-      "decals", "site", "parking", "announcements", "catalog", "assets", "palettes", "housePreviews"]).optional() }, annotations: { readOnlyHint: true },
+      "decals", "site", "parking", "announcements", "catalog", "assets", "palettes", "housePreviews", "indicators",
+      "intersection"]).optional() }, annotations: { readOnlyHint: true },
   }, async ({ panel }) => {
     try { return json(await bridgeJson("/placemaker/editor" + (panel ? "?panel=" + panel : ""))); }
     catch (err) { return error(err); }
@@ -34,7 +38,9 @@ export function registerPlacemakerEditor(
     description: "Operate the in-game Placemaker editor. Open it first. Supply args for one action. Recipe takes id, " +
       "outline or paint takes points, selectBlock and addEntrance take x,z. Brush takes shape, size and angle. " +
       "Snap and view take id and on. Step edits use path (root 0), setValue uses id and value. Read back the editor " +
-      "after planning. Panels, brush and snapping can change saved preferences.",
+      "after planning. Panels, brush and snapping can change saved preferences. Inspect primary before committing. " +
+      "Use on to toggle studio or decals. Photo, block and intersection take verb. Photo placement at x,z can " +
+      "alter terrain and build. Library writes and photo capture need confirm and the current revision.",
     inputSchema: {
       action: z.enum(actions), dryRun: z.boolean().optional().describe("Defaults to true. Set false to dispatch."),
       revision: z.string().max(128).optional().describe("Revision returned by the editor. Required to build or cancel."),
@@ -43,6 +49,13 @@ export function registerPlacemakerEditor(
         on: z.boolean().optional(), id: id.optional(), path: z.string().regex(/^0(?:\/\d{1,3}){0,5}$/).optional(),
         stage: z.enum(["area", "design", "review", "manage"]).optional(),
         mode: z.enum(["draw", "block", "paint", "blockPaint", "perimeter", "sketch", "ghost"]).optional(),
+        name: z.string().trim().min(1).max(60).optional(), style: id.optional(),
+        floors: z.number().int().min(1).max(4).optional(), seed: z.number().int().min(1).max(1000000).optional(),
+        design: z.record(id, z.string().regex(/^[a-zA-Z0-9#-]{1,16}$/)).optional(),
+        verb: z.enum(["pick","close","taller","lower","redraw","swap","lock","design","reset","move",
+          "fitExits","hoverLeg","removeLeg","clear","start","stop","place","lines","aim","shoot","go"]).optional(),
+        picks: z.array(z.object({ road: z.string().regex(/^[1-9]\d*:[1-9]\d*$/), t: z.number().min(0).max(1).optional() })
+          .strict()).min(1).max(6).optional(),
         shape: z.enum(["square","round"]).optional(), size: z.number().min(1).max(100).optional(),
         angle: z.number().min(-360).max(360).optional(), rules: z.record(z.string(), z.unknown()).optional(),
         points: z.array(point).min(1).max(64).optional(), erase: z.boolean().optional(),
