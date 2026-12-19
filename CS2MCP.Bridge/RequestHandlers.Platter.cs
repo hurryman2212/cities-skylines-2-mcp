@@ -58,6 +58,8 @@ namespace CS2MCP
             if (platter == null) return BridgeResponse.Error(409, PlatterRequired);
             switch (request.Path)
             {
+                case "/platter/controls":
+                case "/build/platter/controls": return PlatterControls(request, platter);
                 case "/platter/parcels": return PlatterParcels(request, platter);
                 case "/build/platter/edit": return PlatterEdit(request, platter);
                 case "/platter/sizes":
