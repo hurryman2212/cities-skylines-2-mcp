@@ -63,6 +63,11 @@ namespace CS2MCP
                 {
                     case "/placemaker/studio":
                     case "/build/placemaker/studio": return PlacemakerStudio(request, mod);
+                    case "/placemaker/groups":
+                    case "/placemaker/job":
+                    case "/build/placemaker/group": return PlacemakerGroups(request, mod);
+                    case "/placemaker/types":
+                    case "/build/placemaker/project": return PlacemakerBuild(request, mod);
                     case "/placemaker/assets": return PlacemakerAssets(request, mod);
                     case "/placemaker/recipes": return PlacemakerRecipes(request, mod);
                     case "/placemaker/outgrow":

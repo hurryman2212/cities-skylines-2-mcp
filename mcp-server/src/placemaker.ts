@@ -41,6 +41,66 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
     inputSchema: { recipe: id.optional() }, annotations: read,
   }, args => call("/placemaker/recipes", args)));
 
+  tools.push(server.registerTool("cs2_placemaker_types", {
+    description: "Find Placemaker generators. Pass a type ID for its supported settings, presets and area limits.",
+    inputSchema: { type: id.optional(), query: id.optional() }, annotations: read,
+  }, args => call("/placemaker/types", args)));
+
+  tools.push(server.registerTool("cs2_placemaker_project", {
+    description: "Plan or build a Placemaker project inside a polygon. Choose one type or recipe. Review the plan " +
+      "and plannedLayers before submission. Connections can split roads even after removal. Poll cs2_placemaker_job " +
+      "to confirm completion.",
+    inputSchema: {
+      type: id.optional(), recipe: id.optional(), points: polygon.optional(), preset: id.optional(),
+      picks: z.array(z.object({ road: ref, t: z.number().min(0).max(1).optional() })).min(1).max(6).optional()
+        .describe("For an intersection, select existing roads and optional curve fractions instead of points."),
+      layers: z.array(z.object({
+        action: z.enum(["add", "configure", "remove", "feature"]), path: id.optional(), layer: id.optional(),
+        target: id.optional(), enabled: z.boolean().optional(), preset: id.optional(), settings: settings.optional(),
+      }).strict()).min(1).max(24).optional().describe("Ordered edits to a private recipe copy. Root path 0, first child 0/0. " +
+        "For feature, pass a supported layer and enabled. For add, choose a child layer and a shared target."),
+      seed: seed.optional(), settings: settings.optional(), dryRun,
+      markers: z.array(z.object({
+        kind: id, x: coord, z: coord, crosswalk: z.boolean().optional(), path: id.optional(),
+      })).max(64).optional().describe("Entrances and other markers on the project boundary, using the type's marker kinds."),
+      touches: z.array(z.object({
+        kind: id, path: id.optional(), x: coord.optional(), z: coord.optional(),
+        points: z.array(z.object({ x: coord, z: coord })).min(2).max(32).optional(),
+      }).strict()).min(1).max(32).optional().describe("Targets from the preview, or a line sketch with points."),
+      allowChanges: z.boolean().optional().describe("Allow staged construction, clearing or lasting changes to buildings, zoning, terrain, paint, water or roads."),
+    },
+  }, ({ points, dryRun = true, ...args }) => {
+    if (!!args.type === !!args.recipe) return error(new Error("Choose one type or recipe"));
+    if (!!points === !!args.picks || (args.picks && (args.markers || args.touches)))
+      return error(new Error("Choose a polygon with optional markers, or intersection road picks"));
+    return call("/build/placemaker/project", { ...args, points: outline(points), dryRun });
+  }));
+
+  tools.push(server.registerTool("cs2_placemaker_job", {
+    description: "Check the current or last native Placemaker build, progress, group ID and warnings.",
+    inputSchema: {}, annotations: read,
+  }, () => call("/placemaker/job")));
+
+  tools.push(server.registerTool("cs2_placemaker_groups", {
+    description: "List Placemaker groups, or inspect one group's record and members. Use its exact record for edits.",
+    inputSchema: { group: group.optional(), ...page }, annotations: read,
+  }, args => call("/placemaker/groups", args)));
+
+  tools.push(server.registerTool("cs2_placemaker_group", {
+    description: "Preview or change one Placemaker group. Ungroup detaches its contents permanently. Remove deletes " +
+      "the group and its contents. Edit regenerates the design and can lose the old group if replacement fails.",
+    inputSchema: {
+      action: z.enum(["rename", "remove", "ungroup", "stopWater", "edit"]), group, record: ref.optional(),
+      name: z.string().trim().min(1).max(120).optional(), seed: seed.optional(), settings: settings.optional(),
+      allowChanges: z.boolean().optional().describe("Allow additional permanent changes during regeneration."),
+      confirmReplace: z.boolean().optional().describe("Required to commit destructive regeneration with edit."), dryRun,
+    }, annotations: { destructiveHint: true },
+  }, ({ dryRun = true, ...args }) => {
+    if (!dryRun && !args.record) return error(new Error("Provide the current group record from cs2_placemaker_groups"));
+    if (!dryRun && args.action === "edit" && !args.confirmReplace) return error(new Error("Confirm replacement first"));
+    return call("/build/placemaker/group", { ...args, dryRun });
+  }));
+
   tools.push(server.registerTool("cs2_placemaker_lots", {
     description: "Inspect Outgrow status and looks. Optionally inspect lots by exact IDs or polygon. " +
       "Check planned, garden area, paving and objects after a stamp. Paused means hidden in this city.",

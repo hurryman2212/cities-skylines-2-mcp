@@ -50,6 +50,10 @@ namespace CS2MCP
                 Placemaker.Game.Tool.ToolRegistration.Settings = null;
             }
             Check(!Ready());
+            Check(RequestHandlers.PmValidStep("0"));
+            Check(RequestHandlers.PmValidStep("0/0/5"));
+            foreach (string invalid in new[] { "", "1", "0/../0", "0/-1", "0/", "0/1/2/3/4/5/6" })
+                Check(!RequestHandlers.PmValidStep(invalid));
             return passed;
         }
     }

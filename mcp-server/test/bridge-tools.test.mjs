@@ -253,3 +253,54 @@ test("Placemaker discovery follows the current city and fails closed on legacy o
   }
   assert.ok(requests.every(r => r.url.pathname === "/ping"));
 });
+
+test("Placemaker project geometry, settings, features and markers use a single preview POST", async t => {
+  const { client, requests } = await openBridge(t, undefined, () => [200, { active: true }]);
+  const project = args => client.callTool({ name: "cs2_placemaker_project", arguments: args });
+  const args = {
+    recipe: "park", points: [{ x: -5, z: 0 }, { x: 90, z: 0 }, { x: 80, z: 90 }],
+    seed: 9, markers: [{ kind: "main", x: 5, z: 0 }], settings: { lighting: "feature", benches: true },
+    layers: [{ action: "feature", layer: "kiosk", enabled: true }],
+  };
+  assert.ok(!(await project(args)).isError);
+  assert.equal(requests[0].method, "POST");
+  assert.equal(requests[0].url.pathname, "/build/placemaker/project");
+  const p = requests[0].url.searchParams;
+  assert.equal(p.get("dryRun"), "true");
+  assert.equal(p.get("points"), "-5,0;90,0;80,90");
+  for (const key of ["settings", "markers", "layers"]) assert.deepEqual(JSON.parse(p.get(key)), args[key]);
+  for (const extra of [{ seed: -1 }, { points: [] }, { type: "park" }, { picks: [{ road: "20:1" }] }])
+    assert.ok((await project({ ...args, ...extra })).isError);
+  assert.equal(requests.length, 1);
+  const picks = [{ road: "32:5", t: 1 }];
+  await project({ recipe: "intersection", picks });
+  assert.deepEqual(JSON.parse(requests[1].url.searchParams.get("picks")), picks);
+  assert.equal(requests[1].url.searchParams.has("points"), false);
+});
+
+test("Placemaker uses versioned targets and never replays a rejected change", async t => {
+  const { client, requests } = await openBridge(t, r => r.method === "POST" && r.url.searchParams.get("dryRun") === "false"
+    ? [409, { error: "Placemaker is inactive or not ready in this city" }] : [200, {}], () => [200, { active: true }]);
+  const run = (name, args) => client.callTool({ name: "cs2_placemaker_" + name, arguments: args });
+  const lots = ["123:1", "200:9"];
+  await run("lots", { lots, controls: true });
+  assert.equal(requests[0].method, "GET");
+  assert.equal(requests[0].url.searchParams.get("lots"), lots.join(","));
+  assert.ok((await run("outgrow", { action: "apply" })).isError);
+  assert.ok((await run("group", { group: 1, action: "remove", dryRun: false })).isError);
+  assert.ok((await run("outgrow", { action: "autoOn", lots })).isError);
+  assert.ok((await run("group", { group: 1, record: "1:9", action: "edit", seed: 1, dryRun: false })).isError);
+  assert.equal(requests.length, 1);
+  for (const [name, args] of [
+    ["outgrow", { lots, action: "apply", look: "plaza" }],
+    ["group", { group: 1, record: "123:1", action: "rename", name: "Test Plaza" }],
+    ["studio", { action: "road", paint: "starter-asphalt", roads: lots }],
+  ]) {
+    assert.ok(!(await run(name, args)).isError);
+    assert.equal(requests.at(-1).url.searchParams.get("dryRun"), "true");
+    assert.ok((await run(name, { ...args, dryRun: false })).isError);
+    assert.equal(requests.at(-1).method, "POST");
+    assert.equal(requests.at(-1).url.pathname, "/build/placemaker/" + name);
+  }
+  assert.equal(requests.length, 7);
+});
