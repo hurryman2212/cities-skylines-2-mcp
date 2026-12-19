@@ -13,6 +13,7 @@ import { z } from "zod";
 import { waitForSimulation } from "./simulation-wait.js";
 import { registerParks } from "./parks.js";
 import { registerSurfaces } from "./surfaces.js";
+import { registerPlacemaker } from "./placemaker.js";
 
 const BRIDGE_URL = (process.env.CS2_BRIDGE_URL ?? "http://127.0.0.1:8642").replace(/\/+$/, "");
 const BRIDGE_TOKEN = process.env.CS2MCP_TOKEN?.trim() ?? "";
@@ -110,12 +111,13 @@ server.registerTool(
     description:
       "Check that Cities: Skylines II is running with the CS2MCP bridge mod loaded. " +
       "Returns mod version, current game mode (MainMenu / Game / Editor) and whether a save is loading. " +
-      "Works even while a save is still loading; use this first to diagnose connection issues.",
+      "Includes placemaker availability. Use this to refresh optional tools after a city loads.",
     inputSchema: {},
   },
   async () => {
     try {
-      return jsonResult(await ping());
+      const status = await ping();
+      return jsonResult({ ...status, placemaker: await refreshPlacemaker(status.ready && status.gameMode === "Game") });
     } catch (err) {
       return errorResult(err);
     }
@@ -2322,6 +2324,9 @@ registerJsonTool(
 
 registerParks(server, bridgeJson, jsonResult, errorResult);
 registerSurfaces(server, bridgeJson, jsonResult, errorResult);
+const refreshPlacemaker = registerPlacemaker(server, bridgeJson, jsonResult, errorResult);
+await refreshPlacemaker();
+setInterval(refreshPlacemaker, 10_000).unref();
 
 const transport = new StdioServerTransport();
 await server.connect(transport);

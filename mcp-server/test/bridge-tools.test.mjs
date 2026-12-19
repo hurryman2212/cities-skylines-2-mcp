@@ -5,9 +5,15 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-async function openBridge(t, reply = () => [200, { zoned: true }]) {
+async function openBridge(t, reply = () => [200, { zoned: true }], placemaker = () => [404, {}]) {
   const requests = [];
   const server = http.createServer((request, response) => {
+    if (request.url === "/placemaker/status") {
+      const [status, data] = placemaker();
+      response.writeHead(status, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(data));
+      return;
+    }
     requests.push({ method: request.method, url: new URL(request.url, "http://localhost") });
     const [status, data] = reply(requests.at(-1));
     response.writeHead(status, { "Content-Type": "application/json" });
@@ -219,4 +225,31 @@ test("PR 4 tools preserve POST mutations, GET diagnostics, encoding and dry runs
     "cs2_district_detail", "cs2_replace_net", "cs2_specialized_area", "cs2_create_route", "cs2_tool_status"]) {
     assert.ok(tools.tools.some((tool) => tool.name === name), `Missing tool: ${name}`);
   }
+});
+
+test("Placemaker discovery follows the current city and fails closed on legacy or malformed replies", async t => {
+  let state = [404, {}];
+  let gameMode = "Game";
+  const { client, requests } = await openBridge(t, () => [200, { gameMode, isLoading: false }], () => state);
+  const invoke = (name, args = {}) => client.callTool({ name: "cs2_" + name, arguments: args });
+  const available = async () => {
+    const { tools } = await client.listTools();
+    assert.ok(tools.some(t => t.name === "cs2_ping"));
+    return tools.filter(t => t.name.startsWith("cs2_placemaker_")).map(t => t.name);
+  };
+  assert.deepEqual(await available(), []);
+  state = [200, { active: true }];
+  await invoke("ping");
+  assert.ok((await available()).includes("cs2_placemaker_assets"));
+  gameMode = "MainMenu";
+  await invoke("ping");
+  assert.deepEqual(await available(), []);
+  gameMode = "Game";
+  for (state of [[200, { active: false }], [200, { active: "true" }], [503, { active: true }]]) {
+    await invoke("ping");
+    assert.deepEqual(await available(), []);
+    const r = await invoke("placemaker_assets");
+    assert.ok(r.isError);
+  }
+  assert.ok(requests.every(r => r.url.pathname === "/ping"));
 });
