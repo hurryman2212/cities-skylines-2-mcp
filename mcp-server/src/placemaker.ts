@@ -9,6 +9,7 @@ import { registerPlacemakerOptions, parkStats } from "./placemaker-options.js";
 import { registerPlacemakerPalettes } from "./placemaker-palettes.js";
 import { registerPlatter } from "./platter.js";
 import { registerPlatterControls } from "./platter-controls.js";
+import { registerPlacemakerSettings } from "./placemaker-settings.js";
 
 const coord = z.number().finite().min(-7168).max(7168);
 const polygon = z.array(z.object({ x: coord, z: coord })).min(3).max(64)
@@ -200,6 +201,7 @@ export function registerPlacemaker(...[server, bridgeJson, json, error]: Paramet
   // loaded or the game restarts during a long-lived MCP session.
   const { native, lots: platterTool } = registerPlatter(server, call, error);
   native.push(...registerPlatterControls(server, bridgeJson, json, error));
+  tools.push(...registerPlacemakerSettings(server, bridgeJson, json, error));
   for (const tool of [...tools, ...native, platterTool]) tool.enabled = false;
   let pending: Promise<{ placemaker: boolean; platter: boolean; platterLots: boolean }> | undefined;
   async function check(inGame: boolean) {
