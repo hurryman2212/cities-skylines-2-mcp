@@ -58,8 +58,8 @@ Some housing designs require a Windows Node.js runtime. Under Proton, Placemaker
 can find `runtime/node.exe` next to its DLL or use a Windows executable on its
 PATH. Install the runtime before starting the game. The bridge never downloads
 it. A client machine's Node.js installation for the MCP server does not supply
-this runtime to the game. The Platter recipe also requires the separate Platter
-mod.
+this runtime to the game. The [Platter recipe](platter.md) also requires the
+separate Platter mod.
 
 After generating houses, use `cs2_placemaker_sync_buildings` to check the
 current game's prefab index. Use `dryRun: false` to add missing saved IDs before
